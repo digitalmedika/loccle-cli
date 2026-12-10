@@ -133,7 +133,7 @@ impl ToolCardWidget {
         if is_patch && !diffs.is_empty() {
             render_diffs_into(app, theme, &body_container, diffs);
             diff_rendered.set(true);
-        } else if is_shell && !commands.is_empty() {
+        } else if is_shell && commands.len() > 1 {
             for cmd in commands {
                 body_container.add(
                     &Text::new(app, format!("$ {cmd}"))

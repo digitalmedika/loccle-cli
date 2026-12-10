@@ -134,8 +134,12 @@ pub fn summarize_tool_call(tool_name: &str, input: &Value, diffs: &[FileDiffPrev
             let cmds = extract_run_commands(input);
             match cmds.len() {
                 0 => "Run command".to_string(),
-                1 => format!("$ {}", truncate_line(&cmds[0], 72)),
-                n => format!("$ {} (+{} more)", truncate_line(&cmds[0], 56), n - 1),
+                1 => format!("$ {}", cmds[0].lines().next().unwrap_or("").trim()),
+                n => format!(
+                    "$ {} (+{} more)",
+                    cmds[0].lines().next().unwrap_or("").trim(),
+                    n - 1
+                ),
             }
         }
         "read_files" => {
