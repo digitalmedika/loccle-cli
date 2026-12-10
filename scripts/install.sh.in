@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TAG=@TAG@
+REPO=https://github.com/digitalmedika/loccle-cli
+
+main() (
+  case "$(uname -s):$(uname -m)" in
+    Linux:x86_64) asset=loccle-linux-x86_64 ;;
+    *) printf 'This platform is not supported by the Loccle installer.\n' >&2; exit 1 ;;
+  esac
+
+  base="$REPO/releases/download/$TAG"
+  dest="${LOCCLE_INSTALL_DIR:-$HOME/.local/bin}"
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+
+  curl -fsSL "$base/$asset" -o "$tmp/$asset"
+  curl -fsSL "$base/$asset.sha256" -o "$tmp/$asset.sha256"
+  (cd "$tmp" && sha256sum --strict -c "$asset.sha256")
+
+  mkdir -p -- "$dest"
+  install -m 0755 -- "$tmp/$asset" "$dest/loccle"
+  printf 'Installed: %s/loccle\n' "$dest"
+
+  case ":${PATH:-}:" in
+    *":$dest:"*) ;;
+    *)
+      printf '\nTo use loccle in your current Bash or Zsh session, run:\n'
+      if [[ "$dest" == "$HOME/.local/bin" ]]; then
+        printf '  %s\n' 'export PATH="$HOME/.local/bin:$PATH"'
+      else
+        printf '  export PATH=%q:"$PATH"\n' "$dest"
+      fi
+      printf 'For future sessions, add the same line to ~/.bashrc or ~/.zshrc.\n'
+      ;;
+  esac
+)
+
+main "$@"
