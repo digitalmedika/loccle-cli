@@ -459,14 +459,26 @@ pub fn snapshot_tool_block(
 pub fn report_program_status(app: &App, state: ProgramState, title: &str, message: &str) -> bool {
     let clean_title = sanitize_osc_text(title, 180);
     let clean_msg = sanitize_osc_text(message, 512);
-    app.set_program_status(ProgramStatus {
+    app.set_program_status(program_status(state, &clean_title, &clean_msg))
+}
+
+fn program_status<'a>(state: ProgramState, title: &'a str, message: &'a str) -> ProgramStatus<'a> {
+    // OSC 7501 clear reports can carry only the record ID.
+    if state == ProgramState::Clear {
+        return ProgramStatus {
+            state,
+            id: "loccle",
+            ..ProgramStatus::default()
+        };
+    }
+    ProgramStatus {
         state,
         id: "loccle",
         app: "loccle",
-        title: &clean_title,
-        message: &clean_msg,
+        title,
+        message,
         progress: None,
-    })
+    }
 }
 
 /// Register the OSC 7577 command that restores this exact `loccle` session after a terminal restart.
@@ -503,3 +515,21 @@ fn sanitize_osc_text(input: &str, max_bytes: usize) -> String {
 // Keep unused import guard clean if AgentModel is referenced in tests.
 #[allow(dead_code)]
 type _ModelMarker = Arc<dyn AgentModel>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_program_status_only_carries_record_id() {
+        let active = program_status(ProgramState::Idle, "loccle", "Ready");
+        let clear = program_status(ProgramState::Clear, active.title, active.message);
+
+        assert_eq!(clear.id, active.id);
+        assert_eq!(clear.state, ProgramState::Clear);
+        assert_eq!(clear.app, "");
+        assert_eq!(clear.title, "");
+        assert_eq!(clear.message, "");
+        assert_eq!(clear.progress, None);
+    }
+}

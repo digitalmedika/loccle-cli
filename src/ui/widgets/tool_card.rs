@@ -40,18 +40,33 @@ impl ToolCardWidget {
         let is_shell = tool_name == "run_commands";
 
         let icon = tool_prefix_icon(tool_name);
-        let icon_text = Text::new(app, format!("◌ {icon}")).fg(theme.warning).bold();
-        let header_text = Text::new(app, summary).fg(theme.fg);
+        let icon_text = Text::new(app, format!("◌ {icon}"))
+            .fg(theme.warning)
+            .bold()
+            .shrink(0.0);
+        let header_text = Text::new(app, summary)
+            .fg(theme.fg)
+            .height(1)
+            .min_width(0)
+            .shrink(1.0)
+            .truncate(true);
         let meta_text = Text::new(app, "running…").fg(theme.muted);
 
         let header_left = View::new(app)
             .row()
+            .grow(1.0)
+            .basis(0)
+            .min_width(0)
             .gap(1)
             .child(&icon_text)
             .child(&header_text);
 
         let copy_payload = Rc::new(RefCell::new(build_initial_copy_payload(diffs, commands)));
-        let copy_btn = Text::new(app, "[Copy]").fg(theme.muted);
+        // Reserve room for the confirmation label so clicking does not move the duration.
+        let copy_btn = Text::new(app, "[Copy]")
+            .fg(theme.muted)
+            .width(10)
+            .shrink(0.0);
         let payload_click = copy_payload.clone();
         let copy_btn_click = copy_btn.clone();
         let success_color = theme.success;
@@ -71,13 +86,14 @@ impl ToolCardWidget {
 
         let header_right = View::new(app)
             .row()
+            .shrink(0.0)
             .gap(1)
             .child(&copy_btn)
             .child(&meta_text);
 
         let header_row = View::new(app)
             .row()
-            .justify(Justify::SpaceBetween)
+            .gap(1)
             .align_items(Align::Center)
             .child(&header_left)
             .child(&header_right);

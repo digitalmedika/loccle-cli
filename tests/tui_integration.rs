@@ -32,6 +32,7 @@ use loccle_cli::ui::keymap::AppKeymap;
 use loccle_cli::ui::layout::WorkspaceLayout;
 use loccle_cli::ui::mount_tui;
 use loccle_cli::ui::theme::OpenCodeTheme;
+use loccle_cli::ui::widgets::tool_card::ToolCardWidget;
 use loccle_cli::workspace::git_info::GitInfo;
 
 fn test_config(workspace: &std::path::Path, data_dir: PathBuf) -> AppConfig {
@@ -46,6 +47,38 @@ fn test_config(workspace: &std::path::Path, data_dir: PathBuf) -> AppConfig {
     cfg.data_dir = data_dir;
     cfg.mode = VibeMode::Vibe;
     cfg
+}
+
+#[test]
+fn tool_card_copy_stays_on_header_row() {
+    let app = TestApp::new(48, 12);
+    let theme = OpenCodeTheme::opencode_dark();
+    let card = ToolCardWidget::new(
+        app.app(),
+        &theme,
+        "ask_question",
+        "Ask: This long question should not wrap the copy button or duration",
+        &[],
+        &[],
+    );
+    app.root().add(&card.root);
+    card.finish(false, Some(15_710), "Selected answer", &[]);
+
+    let screen = app.text();
+    let mut lines = screen.lines();
+    let header = lines.next().unwrap();
+    assert!(header.contains("Ask:"), "{screen}");
+    let (before_copy, _) = header.split_once("[Copy]").expect(&screen);
+    let (before_duration, _) = header.split_once("15.71s").expect(&screen);
+    let duration_col = before_duration.chars().count();
+    assert!(lines.all(|line| line.trim().is_empty()), "{screen}");
+
+    app.click(before_copy.chars().count() as u16, 0);
+    let screen = app.text();
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains("[Copied ✓]"), "{screen}");
+    let (before_duration, _) = header.split_once("15.71s").expect(&screen);
+    assert_eq!(before_duration.chars().count(), duration_col);
 }
 
 #[test]
