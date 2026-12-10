@@ -299,8 +299,9 @@ pub fn build_tui_bridge_plugin(
                                     });
                                 }
                             }
-                            AgentEvent::RunFailed { error, .. } => {
-                                coalescer.push_event(UiEvent::Error(error));
+                            AgentEvent::RunFailed { .. } => {
+                                // Surfaced once via `UiEvent::RunFinished { error: Some(..), .. }`
+                                // when `ManagedSession::run` returns.
                             }
                             _ => {}
                         }

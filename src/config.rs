@@ -13,7 +13,7 @@ pub const DEFAULT_PROVIDER_ID: &str = "openai-compatible";
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 pub const DEFAULT_MODEL_ID: &str = "gpt-4.1";
 pub const DEFAULT_CONTEXT_WINDOW: u64 = 128_000;
-pub const DEFAULT_MAX_ITERATIONS: u32 = 30;
+pub const DEFAULT_MAX_ITERATIONS: u32 = 200;
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -193,8 +193,11 @@ impl AppConfig {
             .or(merged.context_window)
             .unwrap_or(DEFAULT_CONTEXT_WINDOW);
 
+        let env_max_iterations =
+            env_non_empty("LOCCLE_MAX_ITERATIONS").and_then(|v| v.parse::<u32>().ok());
         let max_iterations = cli
             .max_iterations
+            .or(env_max_iterations)
             .or(merged.max_iterations)
             .unwrap_or(DEFAULT_MAX_ITERATIONS);
 

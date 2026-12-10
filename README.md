@@ -4,7 +4,7 @@ A Rust-based CLI and Terminal UI (TUI) for **Vibe Coding**, styled after **OpenC
 
 Built on:
 - **[OpenTUI](https://opentui.com/docs/bindings/rust/install) (`opentui` v0.9.17)** — native Zig-powered terminal renderer with flexbox layout, streaming `Markdown`, `tree-sitter` syntax-highlighted `Diff` & `Code`, atomic `Extmark` mentions, embedded PTY `TerminalView`, `SplitFooter`, and `TestApp` / `App::headless`.
-- **[Loccle SDK](../loccle)** — a Rust AI Agent SDK modeled after the Cline SDK harness, providing SSE streaming, opt-in host tools, 7-stage hooks, tool policies & interactive approval, live steering, SQLite/JSON session persistence with BM25 search, sidecar auto-compaction, and per-turn Git workspace checkpoints.
+- **[Loccle SDK](https://github.com/digitalmedika/loccle)** — a Rust AI Agent SDK modeled after the Cline SDK harness, providing SSE streaming, opt-in host tools, 7-stage hooks, tool policies & interactive approval, live steering, SQLite/JSON session persistence with BM25 search, sidecar auto-compaction, and per-turn Git workspace checkpoints.
 
 ---
 
@@ -31,7 +31,18 @@ Built on:
 
 ---
 
-## Prerequisites
+## Installation
+
+Install the [latest release](https://github.com/digitalmedika/loccle-cli/releases/latest) on Linux x86_64 with glibc 2.35 or newer. Rust is not required.
+
+```bash
+curl -fsSL https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.sh | bash
+loccle --version
+```
+
+The installer verifies the SHA-256 checksum and installs to `~/.local/bin` without `sudo`. If `loccle` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration.
+
+## Build Prerequisites
 
 - **Rust `1.90+`** (`edition = "2024"`, required by `opentui`'s `tree-sitter` feature).
 - **`curl` & `unzip`** to fetch the prebuilt OpenTUI native library.
@@ -40,7 +51,9 @@ Built on:
 
 ---
 
-## Installation & Build
+## Build from Source
+
+Maintainers: see the [publishing guide](PUBLISH.md) for distributing prebuilt binaries with a `curl | bash` installer.
 
 1. **Fetch the OpenTUI native library (`v0.9.17`)** into `vendor/opentui-native/` (automatically picked up via `.cargo/config.toml` and statically linked):
 
@@ -58,7 +71,7 @@ cargo build
 cargo install --path .
 ```
 
-> Because `opentui` is linked statically (`features = ["static", ...]`), the compiled `loccle` binary is self-contained and requires no external `.so`/`.dylib` files at runtime.
+> OpenTUI is linked statically, so its shared library is not required at runtime. The Linux release still depends on system libraries, including glibc.
 
 ---
 
@@ -101,7 +114,7 @@ base_url = "https://api.openai.com/v1"
 mode = "vibe"
 edit_tool = "apply_patch"
 context_window = 128000
-max_iterations = 30
+max_iterations = 200
 supports_images = true
 
 [[models]]
@@ -152,7 +165,7 @@ loccle run "Fix all compiler warnings and run cargo test"
 | `-s, --session <ID>` | Session ID to resume or create |
 | `-C, --cwd <PATH>` | Target workspace directory |
 | `--context-window <N>` | Context window token budget (default `128000`) |
-| `--max-iterations <N>` | Max tool iterations per user turn (default `30`) |
+| `--max-iterations <N>` | Max tool iterations per user turn (default `200`, env: `LOCCLE_MAX_ITERATIONS`) |
 | `--inline` | Run in compact inline split-footer mode |
 
 ---

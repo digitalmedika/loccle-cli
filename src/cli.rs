@@ -54,7 +54,7 @@ pub struct Cli {
     pub context_window: Option<u64>,
 
     /// Maximum agent tool iterations per user turn
-    #[arg(long, global = true)]
+    #[arg(long, global = true, env = "LOCCLE_MAX_ITERATIONS")]
     pub max_iterations: Option<u32>,
 
     /// Run in compact inline split-footer mode (writes transcript to native terminal scrollback)
