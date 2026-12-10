@@ -3,17 +3,16 @@ use opentui::prelude::*;
 use crate::agent::diff_preview::ModifiedFileStat;
 use crate::modes::VibeMode;
 use crate::ui::theme::OpenCodeTheme;
-use crate::ui::widgets::header::format_compact_tokens;
 use crate::workspace::git_info::GitInfo;
 
-/// Collapsible right sidebar inspired by OpenCode: Context Usage, Modified Files, and Session Info.
+const MODIFIED_FILES_PREVIEW_LIMIT: usize = 5;
+
+/// Collapsible right sidebar inspired by OpenCode: Working Mode, Modified Files, and Session Info.
 #[derive(Clone)]
 pub struct SidebarWidget {
     pub root: View,
     app: App,
     theme: OpenCodeTheme,
-    tokens_line: Text,
-    breakdown_line: Text,
     mode_line: Text,
     files_header: Text,
     files_list: View,
@@ -25,15 +24,11 @@ pub struct SidebarWidget {
 impl SidebarWidget {
     pub fn new(app: &App, theme: &OpenCodeTheme) -> Self {
         let context_title = Text::new(app, "Context").fg(theme.fg).bold();
-        let tokens_line = Text::new(app, "  Tokens: 0 (0%)").fg(theme.muted);
-        let breakdown_line = Text::new(app, "  In: 0 • Out: 0").fg(theme.muted);
         let mode_line = Text::new(app, "  Mode: VIBE (auto-patch)").fg(theme.accent_vibe);
 
         let context_box = View::new(app)
             .column()
             .child(&context_title)
-            .child(&tokens_line)
-            .child(&breakdown_line)
             .child(&mode_line);
 
         let files_header = Text::new(app, "Modified Files (0)").fg(theme.fg).bold();
@@ -77,48 +72,12 @@ impl SidebarWidget {
             root,
             app: app.clone(),
             theme: theme.clone(),
-            tokens_line,
-            breakdown_line,
             mode_line,
             files_header,
             files_list,
             session_line,
             checkpoint_line,
             git_line,
-        }
-    }
-
-    pub fn update_usage(
-        &self,
-        input: u64,
-        output: u64,
-        reasoning: u64,
-        total: u64,
-        context_window: u64,
-    ) {
-        let pct = if context_window > 0 {
-            ((total as f64 / context_window as f64) * 100.0).min(100.0)
-        } else {
-            0.0
-        };
-        self.tokens_line.set_text(format!(
-            "  Tokens: {} ({:.0}%)",
-            format_compact_tokens(total),
-            pct
-        ));
-        if reasoning > 0 {
-            self.breakdown_line.set_text(format!(
-                "  In: {} • Out: {} • R: {}",
-                format_compact_tokens(input),
-                format_compact_tokens(output),
-                format_compact_tokens(reasoning)
-            ));
-        } else {
-            self.breakdown_line.set_text(format!(
-                "  In: {} • Out: {}",
-                format_compact_tokens(input),
-                format_compact_tokens(output)
-            ));
         }
     }
 
@@ -153,7 +112,7 @@ impl SidebarWidget {
                 .add(&Text::new(&self.app, "  No files modified yet").fg(self.theme.muted));
             return;
         }
-        for file in files.iter().take(12) {
+        for file in files.iter().take(MODIFIED_FILES_PREVIEW_LIMIT) {
             let short_path = if file.path.chars().count() > 19 {
                 let tail: String = file
                     .path
@@ -179,10 +138,11 @@ impl SidebarWidget {
             };
             self.files_list.add(&Text::new(&self.app, line).fg(color));
         }
-        if files.len() > 12 {
+        let hidden = files.len().saturating_sub(MODIFIED_FILES_PREVIEW_LIMIT);
+        if hidden > 0 {
+            let noun = if hidden == 1 { "file" } else { "files" };
             self.files_list.add(
-                &Text::new(&self.app, format!("  +{} more files", files.len() - 12))
-                    .fg(self.theme.muted),
+                &Text::new(&self.app, format!("  +{hidden} more {noun}")).fg(self.theme.muted),
             );
         }
     }

@@ -21,7 +21,7 @@ use tokio::sync::oneshot;
 use loccle_cli::agent::bridge::{
     ApprovalDecision, PendingApproval, PendingQuestion, QuestionDecision, UiCommand, UiEvent,
 };
-use loccle_cli::agent::diff_preview::preview_tool_diffs;
+use loccle_cli::agent::diff_preview::{ModifiedFileStat, preview_tool_diffs};
 use loccle_cli::cli::Cli;
 use loccle_cli::config::AppConfig;
 use loccle_cli::modes::VibeMode;
@@ -93,15 +93,46 @@ fn tool_card_copy_stays_on_header_row() {
 }
 
 #[test]
-fn sidebar_omits_model_and_edit_tool() {
+fn sidebar_omits_tokens_model_and_edit_tool() {
     let app = TestApp::new(40, 20);
     let theme = OpenCodeTheme::opencode_dark();
     let sidebar = SidebarWidget::new(app.app(), &theme);
     app.root().add(&sidebar.root);
 
     let screen = app.text();
-    assert!(screen.contains("Tokens:") && screen.contains("Checkpoints:"));
+    assert!(screen.contains("Mode:") && screen.contains("Checkpoints:"), "{screen}");
+    assert!(!screen.contains("Tokens:") && !screen.contains("Out:"), "{screen}");
     assert!(!screen.contains("Model:") && !screen.contains("Edit tool:"));
+}
+
+#[test]
+fn sidebar_limits_modified_files_preview() {
+    let app = TestApp::new(40, 20);
+    let theme = OpenCodeTheme::opencode_dark();
+    let sidebar = SidebarWidget::new(app.app(), &theme);
+    app.root().add(&sidebar.root);
+
+    let files: Vec<_> = (1..=8)
+        .map(|i| ModifiedFileStat {
+            path: format!("file-{i}.rs"),
+            action_tag: "M".into(),
+            added: 1,
+            removed: 0,
+        })
+        .collect();
+
+    sidebar.update_modified_files(&files);
+    let screen = app.text();
+    assert!(screen.contains("Modified Files (8)"), "{screen}");
+    assert!(screen.contains("file-5.rs"), "{screen}");
+    assert!(!screen.contains("file-6.rs"), "{screen}");
+    assert!(screen.contains("+3 more files"), "{screen}");
+    assert!(screen.contains("Checkpoints:"), "{screen}");
+
+    sidebar.update_modified_files(&files[..5]);
+    let screen = app.text();
+    assert!(screen.contains("Modified Files (5)"), "{screen}");
+    assert!(!screen.contains("more file"), "{screen}");
 }
 
 #[test]

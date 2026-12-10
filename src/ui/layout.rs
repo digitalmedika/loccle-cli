@@ -363,21 +363,9 @@ impl WorkspaceLayout {
                     &q,
                 );
             }
-            UiEvent::UsageUpdated {
-                input_tokens,
-                output_tokens,
-                reasoning_tokens,
-                total_tokens,
-            } => {
+            UiEvent::UsageUpdated { total_tokens, .. } => {
                 let cw = self.state.borrow().context_window;
                 self.header.set_tokens(total_tokens, cw);
-                self.sidebar.update_usage(
-                    input_tokens,
-                    output_tokens,
-                    reasoning_tokens,
-                    total_tokens,
-                    cw,
-                );
             }
             UiEvent::StatusNotice(msg) => {
                 self.composer.set_status_notice(&msg);

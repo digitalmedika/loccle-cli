@@ -12,10 +12,10 @@ Built on:
 
 - **OpenCode-Style TUI**: Minimalist Home Screen for new sessions, Active Session View with left-accented message & tool blocks, collapsible Right Sidebar (Context, Modified Files, Session), mode-colored prompt composer, `Ctrl+P` Command Palette, and a 2-second timed `<leader>` key (`Ctrl+X`).
 - **4 Working Modes (`Tab` / `Shift+Tab`)**:
-  - **`VIBE` *(default)*** — Auto-approves read tools and file edits (`apply_patch`), prompts before running shell commands (`run_commands`).
+  - **`VIBE`** — Auto-approves read tools and file edits (`apply_patch`), prompts before running shell commands (`run_commands`).
   - **`PLAN`** — Read-only mode for codebase exploration & architecture (`read_files`, `search_codebase`, `fetch_web_content`, `skills`, `ask_question`).
   - **`SAFE`** — Prompts with an interactive `Diff` / command preview before any file edit or shell command.
-  - **`AUTO`** — Auto-approves all tools (still protected by per-turn Git checkpoints).
+  - **`AUTO`** *(default)* — Auto-approves all tools, including shell commands (still protected by per-turn Git checkpoints).
 - **Live Vibe Steering**: The composer stays active while the agent is running. Press `Enter` to steer the agent mid-run, or `Esc` to interrupt immediately.
 - **Default `apply_patch` & Inline Diff Cards**: Syntax-highlighted unified diffs (`tree-sitter`) render directly inside tool cards and the Permission Approval Dock (`[y]` Allow once, `[a]` Always allow in session, `[n]` Reject with feedback).
 - **Atomic `@file` Mentions & Multimodal Paste**: Type `@` for a `.gitignore`-aware fuzzy workspace file picker that inserts atomic `Extmark` tokens, and press `Ctrl+V` (or `/attach <image>`) to attach clipboard PNG/JPEG/GIF/WebP screenshots.

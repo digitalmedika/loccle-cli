@@ -179,8 +179,8 @@ loccle-cli/
   - [x] Implementasi definisi mode dan pemetaan `ToolPolicy` + instruksi tambahan pada system prompt:
     - [x] **PLAN**: Hanya mengaktifkan tool baca (`read_files`, `search_codebase`, `fetch_web_content`, `skills`, `ask_question`); menonaktifkan `apply_patch`/`editor` dan `run_commands` (`enabled: Some(false)`).
     - [x] **SAFE**: Auto-approve tool baca; mewajibkan approval interaktif (`ToolPolicy::require_approval()`) untuk `apply_patch`/`editor` dan `run_commands`.
-    - [x] **VIBE *(Default)***: Auto-approve tool baca **dan** `apply_patch`/`editor` untuk flow coding cepat; tetap mewajibkan approval interaktif untuk `run_commands` (kecuali perintah yang sudah di-*Always Allow* pada sesi aktif).
-    - [x] **AUTO**: Auto-approve seluruh tool (`"*" -> ToolPolicy::auto_approved()`).
+    - [x] **VIBE**: Auto-approve tool baca **dan** `apply_patch`/`editor` untuk flow coding cepat; tetap mewajibkan approval interaktif untuk `run_commands` (kecuali perintah yang sudah di-*Always Allow* pada sesi aktif).
+    - [x] **AUTO** *(default)*: Auto-approve seluruh tool (`"*" -> ToolPolicy::auto_approved()`).
   - [x] Pastikan pergantian mode lewat `Tab` / `Shift+Tab` atau Command Palette langsung memperbarui warna aksen UI, badge composer, dan kebijakan `SessionController`.
 - [x] **Registrasi Host Tools & Preview Unified Diff (`agent/diff_preview.rs`, `widgets/tool_card.rs`)**
   - [x] Daftarkan host tools dari `loccle::core`: `read_files_tool()`, `search_codebase_tool()`, `apply_patch_tool()` (default, atau `editor_tool()` bila dikonfigurasi), `run_commands_tool()`, `fetch_web_content_tool()`, `skills_tool_for_workspace()`, dan `ask_question_tool(...)`.

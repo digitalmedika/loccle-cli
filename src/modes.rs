@@ -9,14 +9,14 @@ use crate::config::EditToolKind;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VibeMode {
-    /// Default vibe-coding mode: auto-approves read tools and file patches, asks before shell commands.
-    #[default]
+    /// Vibe-coding mode: auto-approves read tools and file patches, asks before shell commands.
     Vibe,
     /// Architect/planning mode: read-only tools + `ask_question`; file edits and shell commands disabled.
     Plan,
     /// Review-first mode: auto-approves read tools, asks approval before file edits and shell commands.
     Safe,
-    /// Autonomous mode: auto-approves all enabled tools (still protected by per-turn Git checkpoints).
+    /// Default autonomous mode: auto-approves all enabled tools (still protected by per-turn Git checkpoints).
+    #[default]
     Auto,
 }
 
@@ -156,6 +156,11 @@ impl VibeMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_mode_is_auto() {
+        assert_eq!(VibeMode::default(), VibeMode::Auto);
+    }
 
     #[test]
     fn mode_cycle_round_trip() {

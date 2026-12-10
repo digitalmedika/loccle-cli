@@ -33,9 +33,11 @@ pub struct ComposerWidget {
     model_label: Text,
     status_text: Text,
     hints_text: Text,
-    leader_badge: Text,
+    leader_bar: View,
     footer_row: View,
     inner_column: View,
+    on_home: Rc<Cell<bool>>,
+    leader_active: Rc<Cell<bool>>,
     app: App,
     cwd: PathBuf,
     theme: OpenCodeTheme,
@@ -143,19 +145,65 @@ impl ComposerWidget {
 
         let hints_text = Text::new(
             app,
-            "tab mode • @ file • ctrl+v paste img • ctrl+p commands • ctrl+x u rewind • ctrl+x f fork",
+            "tab mode · @ file · ctrl+v image · ctrl+p commands · ctrl+x leader",
         )
-        .fg(theme.muted);
+        .fg(theme.muted)
+        .height(1)
+        .min_width(0)
+        .shrink(1.0)
+        .truncate(true);
 
-        let leader_badge = Text::new(app, "").fg(theme.warning).bold();
+        let leader_pill = Text::new(app, " LEADER ")
+            .fg(Color::hex(0x0f1117))
+            .bg(theme.warning)
+            .bold()
+            .shrink(0.0);
+
+        let leader_keys = [
+            ("n", "new"),
+            ("l", "sessions"),
+            ("m", "model"),
+            ("u", "rewind"),
+            ("f", "fork"),
+            ("c", "compact"),
+            ("y", "copy"),
+            ("b", "sidebar"),
+            ("t", "think"),
+            ("q", "quit"),
+        ];
+        let mut leader_spans: Vec<Span> = Vec::new();
+        for (idx, (key, label)) in leader_keys.iter().enumerate() {
+            if idx > 0 {
+                leader_spans.push(Span::styled(" · ", Style::new().fg(theme.border)));
+            }
+            leader_spans.push(Span::styled(*key, Style::new().fg(theme.fg).bold()));
+            leader_spans.push(Span::styled(format!(" {label}"), Style::new().fg(theme.muted)));
+        }
+        let leader_items = Text::new(app, leader_spans)
+            .height(1)
+            .min_width(0)
+            .shrink(1.0)
+            .truncate(true);
+
+        let leader_bar = View::new(app)
+            .row()
+            .grow(1.0)
+            .basis(0)
+            .min_width(0)
+            .height(1)
+            .gap(2)
+            .align_items(Align::Center)
+            .visible(false)
+            .child(&leader_pill)
+            .child(&leader_items);
 
         let footer_row = View::new(app)
             .row()
             .width(Length::percent(100.0))
-            .justify(Justify::SpaceBetween)
+            .height(1)
             .padding_x(1)
             .child(&hints_text)
-            .child(&leader_badge);
+            .child(&leader_bar);
 
         let inner_column = View::new(app)
             .column()
@@ -183,9 +231,11 @@ impl ComposerWidget {
             model_label,
             status_text,
             hints_text,
-            leader_badge,
+            leader_bar,
             footer_row,
             inner_column,
+            on_home: Rc::new(Cell::new(false)),
+            leader_active: Rc::new(Cell::new(false)),
             app: app.clone(),
             cwd,
             theme: theme.clone(),
@@ -248,18 +298,32 @@ impl ComposerWidget {
     /// Switch composer width and footer strip between centered OpenCode Welcome Screen
     /// and full-width Active Session View without reparenting or losing focus.
     pub fn set_home_mode(&self, on_home: bool) {
+        self.on_home.set(on_home);
         if on_home {
             self.inner_column
                 .width(Length::percent(76.0))
                 .max_width(82)
                 .min_width(52);
-            self.hints_text.visible(false);
-            self.footer_row.visible(!self.leader_badge.text().is_empty());
         } else {
             self.inner_column
                 .width(Length::percent(100.0))
                 .max_width(Length::percent(100.0))
                 .min_width(0);
+        }
+        self.refresh_footer();
+    }
+
+    fn refresh_footer(&self) {
+        if self.leader_active.get() {
+            self.hints_text.visible(false);
+            self.leader_bar.visible(true);
+            self.footer_row.visible(true);
+        } else if self.on_home.get() {
+            self.leader_bar.visible(false);
+            self.hints_text.visible(false);
+            self.footer_row.visible(false);
+        } else {
+            self.leader_bar.visible(false);
             self.hints_text.visible(true);
             self.footer_row.visible(true);
         }
@@ -426,16 +490,8 @@ impl ComposerWidget {
     }
 
     pub fn set_leader_active(&self, active: bool) {
-        if active {
-            self.leader_badge
-                .set_text("LEADER (n:new l:sessions m:model u:rewind f:fork c:compact b:sidebar q:quit)");
-            self.footer_row.visible(true);
-        } else {
-            self.leader_badge.set_text("");
-            if !self.hints_text.is_visible() {
-                self.footer_row.visible(false);
-            }
-        }
+        self.leader_active.set(active);
+        self.refresh_footer();
     }
 
     pub fn set_status_notice(&self, notice: &str) {
