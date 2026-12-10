@@ -1,19 +1,17 @@
 use opentui::prelude::*;
 
 use crate::agent::diff_preview::ModifiedFileStat;
-use crate::modes::VibeMode;
 use crate::ui::theme::OpenCodeTheme;
 use crate::workspace::git_info::GitInfo;
 
 const MODIFIED_FILES_PREVIEW_LIMIT: usize = 5;
 
-/// Collapsible right sidebar inspired by OpenCode: Working Mode, Modified Files, and Session Info.
+/// Collapsible right sidebar inspired by OpenCode: Modified Files and Session Info.
 #[derive(Clone)]
 pub struct SidebarWidget {
     pub root: View,
     app: App,
     theme: OpenCodeTheme,
-    mode_line: Text,
     files_header: Text,
     files_list: View,
     session_line: Text,
@@ -23,14 +21,6 @@ pub struct SidebarWidget {
 
 impl SidebarWidget {
     pub fn new(app: &App, theme: &OpenCodeTheme) -> Self {
-        let context_title = Text::new(app, "Context").fg(theme.fg).bold();
-        let mode_line = Text::new(app, "  Mode: VIBE (auto-patch)").fg(theme.accent_vibe);
-
-        let context_box = View::new(app)
-            .column()
-            .child(&context_title)
-            .child(&mode_line);
-
         let files_header = Text::new(app, "Modified Files (0)").fg(theme.fg).bold();
         let files_list = View::new(app)
             .column()
@@ -38,7 +28,6 @@ impl SidebarWidget {
 
         let files_box = View::new(app)
             .column()
-            .margin_edge(Edge::Top, 1)
             .child(&files_header)
             .child(&files_list);
 
@@ -64,7 +53,6 @@ impl SidebarWidget {
             .border(BorderStyle::Single)
             .border_sides(Sides::LEFT)
             .border_color(theme.border_subtle)
-            .child(&context_box)
             .child(&files_box)
             .child(&session_box);
 
@@ -72,25 +60,12 @@ impl SidebarWidget {
             root,
             app: app.clone(),
             theme: theme.clone(),
-            mode_line,
             files_header,
             files_list,
             session_line,
             checkpoint_line,
             git_line,
         }
-    }
-
-    pub fn update_mode(&self, mode: VibeMode) {
-        let short = match mode {
-            VibeMode::Vibe => "auto-patch",
-            VibeMode::Plan => "read-only",
-            VibeMode::Safe => "review",
-            VibeMode::Auto => "auto-all",
-        };
-        self.mode_line
-            .set_text(format!("  Mode: {} ({short})", mode.label()))
-            .fg(self.theme.mode_color(mode));
     }
 
     pub fn update_session_meta(&self, session_id: &str, checkpoints: usize, git: &GitInfo) {

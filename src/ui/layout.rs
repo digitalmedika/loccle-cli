@@ -80,7 +80,6 @@ impl WorkspaceLayout {
 
         let timeline = TimelineWidget::new(app, theme);
         let sidebar = SidebarWidget::new(app, theme);
-        sidebar.update_mode(initial_mode);
 
         let dock = InteractionDock::new(app, theme);
         let terminal_drawer = TerminalDrawer::new(app, theme, cwd.clone());
@@ -243,7 +242,6 @@ impl WorkspaceLayout {
                 }
                 self.header.set_session(&title, &session_id);
                 self.header.set_tokens(0, context_window);
-                self.sidebar.update_mode(mode);
                 self.sidebar
                     .update_session_meta(&session_id, checkpoints, &git);
                 self.sidebar.update_modified_files(&[]);
@@ -373,7 +371,6 @@ impl WorkspaceLayout {
             UiEvent::ModeChanged(mode) => {
                 self.state.borrow_mut().mode = mode;
                 self.composer.set_mode(mode);
-                self.sidebar.update_mode(mode);
             }
             UiEvent::ModelChanged {
                 model_id,

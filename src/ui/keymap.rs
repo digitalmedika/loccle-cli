@@ -107,7 +107,7 @@ pub fn palette_commands() -> Vec<PaletteCommand> {
         },
         PaletteCommand {
             id: "view.sidebar",
-            title: "Toggle right sidebar (Context & Modified Files)",
+            title: "Toggle right sidebar (Modified Files & Session)",
             category: "View",
             shortcut: "Ctrl+X B / Ctrl+B",
             action: UiAction::ToggleSidebar,

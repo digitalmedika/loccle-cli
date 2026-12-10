@@ -93,14 +93,15 @@ fn tool_card_copy_stays_on_header_row() {
 }
 
 #[test]
-fn sidebar_omits_tokens_model_and_edit_tool() {
+fn sidebar_omits_context_mode_tokens_model_and_edit_tool() {
     let app = TestApp::new(40, 20);
     let theme = OpenCodeTheme::opencode_dark();
     let sidebar = SidebarWidget::new(app.app(), &theme);
     app.root().add(&sidebar.root);
 
     let screen = app.text();
-    assert!(screen.contains("Mode:") && screen.contains("Checkpoints:"), "{screen}");
+    assert!(screen.contains("Checkpoints:"), "{screen}");
+    assert!(!screen.contains("Context") && !screen.contains("Mode:"), "{screen}");
     assert!(!screen.contains("Tokens:") && !screen.contains("Out:"), "{screen}");
     assert!(!screen.contains("Model:") && !screen.contains("Edit tool:"));
 }

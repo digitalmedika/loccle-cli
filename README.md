@@ -10,7 +10,7 @@ Built on:
 
 ## Features
 
-- **OpenCode-Style TUI**: Minimalist Home Screen for new sessions, Active Session View with left-accented message & tool blocks, collapsible Right Sidebar (Context, Modified Files, Session), mode-colored prompt composer, `Ctrl+P` Command Palette, and a 2-second timed `<leader>` key (`Ctrl+X`).
+- **OpenCode-Style TUI**: Minimalist Home Screen for new sessions, Active Session View with left-accented message & tool blocks, collapsible Right Sidebar (Modified Files, Session), mode-colored prompt composer, `Ctrl+P` Command Palette, and a 2-second timed `<leader>` key (`Ctrl+X`).
 - **4 Working Modes (`Tab` / `Shift+Tab`)**:
   - **`VIBE`** — Auto-approves read tools and file edits (`apply_patch`), prompts before running shell commands (`run_commands`).
   - **`PLAN`** — Read-only mode for codebase exploration & architecture (`read_files`, `search_codebase`, `fetch_web_content`, `skills`, `ask_question`).
