@@ -1,0 +1,25 @@
+[package]
+name = "loccle-cli"
+version = "0.1.0"
+edition = "2024"
+description = "OpenCode-style Rust Vibe Coding CLI built with OpenTUI and Loccle SDK"
+
+[[bin]]
+name = "loccle"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive", "env"] }
+dotenvy = "0.15"
+loccle = { path = "../loccle", features = ["sqlite"] }
+opentui = { version = "0.9.17", features = ["static", "tokio", "tree-sitter", "log"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+similar = "2.7"
+thiserror = "2.0"
+tokio = { version = "1.54", features = ["full"] }
+toml = "0.8"
+
+[dev-dependencies]
+futures = "0.3"
+tempfile = "3.27"

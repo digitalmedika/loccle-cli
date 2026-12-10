@@ -1,0 +1,3 @@
+[env]
+OPENTUI_LIB_DIR = { value = "vendor/opentui-native", relative = true }
+OPENTUI_LIB_HINT = "Run ./scripts/fetch-opentui.sh to download OpenTUI native library v0.9.17"
