@@ -1,7 +1,6 @@
 use opentui::prelude::*;
 
 use crate::agent::diff_preview::ModifiedFileStat;
-use crate::config::EditToolKind;
 use crate::modes::VibeMode;
 use crate::ui::theme::OpenCodeTheme;
 use crate::ui::widgets::header::format_compact_tokens;
@@ -16,7 +15,6 @@ pub struct SidebarWidget {
     tokens_line: Text,
     breakdown_line: Text,
     mode_line: Text,
-    model_line: Text,
     files_header: Text,
     files_list: View,
     session_line: Text,
@@ -25,20 +23,18 @@ pub struct SidebarWidget {
 }
 
 impl SidebarWidget {
-    pub fn new(app: &App, theme: &OpenCodeTheme, edit_tool: EditToolKind) -> Self {
+    pub fn new(app: &App, theme: &OpenCodeTheme) -> Self {
         let context_title = Text::new(app, "Context").fg(theme.fg).bold();
         let tokens_line = Text::new(app, "  Tokens: 0 (0%)").fg(theme.muted);
         let breakdown_line = Text::new(app, "  In: 0 • Out: 0").fg(theme.muted);
         let mode_line = Text::new(app, "  Mode: VIBE (auto-patch)").fg(theme.accent_vibe);
-        let model_line = Text::new(app, "  Model: -").fg(theme.muted);
 
         let context_box = View::new(app)
             .column()
             .child(&context_title)
             .child(&tokens_line)
             .child(&breakdown_line)
-            .child(&mode_line)
-            .child(&model_line);
+            .child(&mode_line);
 
         let files_header = Text::new(app, "Modified Files (0)").fg(theme.fg).bold();
         let files_list = View::new(app)
@@ -54,7 +50,6 @@ impl SidebarWidget {
         let session_title = Text::new(app, "Session").fg(theme.fg).bold();
         let session_line = Text::new(app, "  ID: -").fg(theme.muted);
         let checkpoint_line = Text::new(app, "  Checkpoints: 0").fg(theme.muted);
-        let tool_line = Text::new(app, format!("  Edit tool: {}", edit_tool.tool_name())).fg(theme.muted);
         let git_line = Text::new(app, "  Git: -").fg(theme.muted);
 
         let session_box = View::new(app)
@@ -63,13 +58,13 @@ impl SidebarWidget {
             .child(&session_title)
             .child(&session_line)
             .child(&checkpoint_line)
-            .child(&tool_line)
             .child(&git_line);
 
         let root = View::new(app)
             .column()
             .width(34)
-            .padding(1)
+            .padding_x(2)
+            .padding_y(1)
             .bg(theme.surface)
             .border(BorderStyle::Single)
             .border_sides(Sides::LEFT)
@@ -85,7 +80,6 @@ impl SidebarWidget {
             tokens_line,
             breakdown_line,
             mode_line,
-            model_line,
             files_header,
             files_list,
             session_line,
@@ -129,20 +123,15 @@ impl SidebarWidget {
     }
 
     pub fn update_mode(&self, mode: VibeMode) {
-        self.mode_line
-            .set_text(format!("  Mode: {} ({})", mode.label(), mode.subtitle()))
-            .fg(self.theme.mode_color(mode));
-    }
-
-    pub fn update_model(&self, model_id: &str) {
-        let display = if model_id.chars().count() > 22 {
-            let mut s: String = model_id.chars().take(21).collect();
-            s.push('…');
-            s
-        } else {
-            model_id.to_string()
+        let short = match mode {
+            VibeMode::Vibe => "auto-patch",
+            VibeMode::Plan => "read-only",
+            VibeMode::Safe => "review",
+            VibeMode::Auto => "auto-all",
         };
-        self.model_line.set_text(format!("  Model: {display}"));
+        self.mode_line
+            .set_text(format!("  Mode: {} ({short})", mode.label()))
+            .fg(self.theme.mode_color(mode));
     }
 
     pub fn update_session_meta(&self, session_id: &str, checkpoints: usize, git: &GitInfo) {

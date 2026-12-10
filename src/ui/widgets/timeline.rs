@@ -44,7 +44,7 @@ impl TimelineWidget {
             .grow(1.0)
             .sticky(true)
             .scrollbars(true)
-            .content_padding(1)
+            .content_padding(2)
             .content_gap(1)
             .scrollbar_colors(theme.border, theme.bg);
 
@@ -114,7 +114,9 @@ impl TimelineWidget {
             .border_sides(Sides::LEFT)
             .border_color(accent)
             .bg(self.theme.surface)
-            .padding_x(1)
+            .padding_x(2)
+            .padding_y(1)
+            .gap(1)
             .child(&header)
             .child(&body);
 
@@ -226,7 +228,9 @@ impl TimelineWidget {
             .border(BorderStyle::Single)
             .border_sides(Sides::LEFT)
             .border_color(color)
-            .padding_x(1)
+            .bg(self.theme.surface)
+            .padding_x(2)
+            .padding_y(1)
             .child(&Text::new(&self.app, format!("{prefix}{text}")).fg(color));
         self.scroll.add(&notice);
         self.scroll.scroll_to_bottom();
@@ -299,7 +303,9 @@ impl TimelineWidget {
             .border(BorderStyle::Single)
             .border_sides(Sides::LEFT)
             .border_color(self.theme.border)
-            .padding_x(1)
+            .padding_x(2)
+            .padding_y(1)
+            .gap(1)
             .visible(false)
             .child(&reasoning_header)
             .child(&reasoning_body_wrap);
@@ -338,7 +344,8 @@ impl TimelineWidget {
         let assistant_wrap = View::new(&self.app)
             .column()
             .gap(1)
-            .padding_x(1)
+            .padding_x(2)
+            .padding_y(1)
             .child(&reasoning_box)
             .child(&markdown)
             .child(&copy_row);

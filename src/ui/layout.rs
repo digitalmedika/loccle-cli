@@ -69,7 +69,6 @@ impl WorkspaceLayout {
         let initial_mode = config.mode;
         let initial_model = config.model_id.clone();
         let initial_cw = config.context_window;
-        let edit_tool = config.edit_tool;
         let cwd = config.cwd.clone();
 
         let file_index = FileIndex::new(cwd.clone());
@@ -80,9 +79,8 @@ impl WorkspaceLayout {
         header.set_visible(false);
 
         let timeline = TimelineWidget::new(app, theme);
-        let sidebar = SidebarWidget::new(app, theme, edit_tool);
+        let sidebar = SidebarWidget::new(app, theme);
         sidebar.update_mode(initial_mode);
-        sidebar.update_model(&initial_model);
 
         let dock = InteractionDock::new(app, theme);
         let terminal_drawer = TerminalDrawer::new(app, theme, cwd.clone());
@@ -246,7 +244,6 @@ impl WorkspaceLayout {
                 self.header.set_session(&title, &session_id);
                 self.header.set_tokens(0, context_window);
                 self.sidebar.update_mode(mode);
-                self.sidebar.update_model(&model_id);
                 self.sidebar
                     .update_session_meta(&session_id, checkpoints, &git);
                 self.sidebar.update_modified_files(&[]);
@@ -400,7 +397,6 @@ impl WorkspaceLayout {
                     st.context_window = context_window;
                 }
                 self.composer.set_model(&model_id);
-                self.sidebar.update_model(&model_id);
             }
             UiEvent::SessionList(sessions) => {
                 self.modal.open_session_picker(&sessions);

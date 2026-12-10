@@ -40,17 +40,26 @@ impl ToolCardWidget {
         let is_shell = tool_name == "run_commands";
 
         let icon = tool_prefix_icon(tool_name);
+        let display_summary = if is_shell {
+            summary.strip_prefix("$ ").unwrap_or(summary)
+        } else {
+            summary
+        };
         let icon_text = Text::new(app, format!("◌ {icon}"))
             .fg(theme.warning)
             .bold()
             .shrink(0.0);
-        let header_text = Text::new(app, summary)
+        let header_text = Text::new(app, display_summary)
             .fg(theme.fg)
             .height(1)
             .min_width(0)
             .shrink(1.0)
             .truncate(true);
-        let meta_text = Text::new(app, "running…").fg(theme.muted);
+        let meta_text = Text::new(app, "running…")
+            .fg(theme.muted)
+            .width(9)
+            .align(Alignment::Right)
+            .shrink(0.0);
 
         let header_left = View::new(app)
             .row()
@@ -62,10 +71,12 @@ impl ToolCardWidget {
             .child(&header_text);
 
         let copy_payload = Rc::new(RefCell::new(build_initial_copy_payload(diffs, commands)));
-        // Reserve room for the confirmation label so clicking does not move the duration.
+        // Right-align inside a fixed 10-col slot so `[Copy]` sits tight next to the separator
+        // and expands cleanly leftward into `[Copied ✓]` without shifting the duration column.
         let copy_btn = Text::new(app, "[Copy]")
             .fg(theme.muted)
             .width(10)
+            .align(Alignment::Right)
             .shrink(0.0);
         let payload_click = copy_payload.clone();
         let copy_btn_click = copy_btn.clone();
@@ -84,16 +95,19 @@ impl ToolCardWidget {
             cx.stop_propagation();
         });
 
+        let sep = Text::new(app, "·").fg(theme.border).shrink(0.0);
+
         let header_right = View::new(app)
             .row()
             .shrink(0.0)
             .gap(1)
             .child(&copy_btn)
+            .child(&sep)
             .child(&meta_text);
 
         let header_row = View::new(app)
             .row()
-            .gap(1)
+            .gap(2)
             .align_items(Align::Center)
             .child(&header_left)
             .child(&header_right);
@@ -101,6 +115,8 @@ impl ToolCardWidget {
         let expanded = Rc::new(Cell::new(is_patch || is_shell));
         let body_container = View::new(app)
             .column()
+            .margin_edge(Edge::Top, 1)
+            .padding_x(1)
             .gap(1)
             .visible(expanded.get());
 
@@ -141,7 +157,8 @@ impl ToolCardWidget {
             .border_sides(Sides::LEFT)
             .border_color(border_color)
             .bg(theme.surface)
-            .padding_x(1)
+            .padding_x(2)
+            .padding_y(1)
             .child(&header_row)
             .child(&body_container);
 

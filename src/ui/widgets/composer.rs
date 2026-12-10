@@ -102,11 +102,19 @@ impl ComposerWidget {
             .bg(theme.mode_color(initial_mode))
             .bold();
 
-        let model_label = Text::new(app, initial_model).fg(theme.muted);
-        let status_text = Text::new(app, "ready").fg(theme.muted);
+        let model_label = Text::new(app, initial_model)
+            .fg(theme.muted)
+            .height(1)
+            .min_width(0)
+            .shrink(1.0)
+            .truncate(true);
+        let status_text = Text::new(app, "ready").fg(theme.muted).shrink(0.0);
 
         let meta_left = View::new(app)
             .row()
+            .grow(1.0)
+            .basis(0)
+            .min_width(0)
             .gap(1)
             .align_items(Align::Center)
             .child(&mode_badge)
@@ -114,6 +122,7 @@ impl ComposerWidget {
 
         let meta_row = View::new(app)
             .row()
+            .gap(2)
             .justify(Justify::SpaceBetween)
             .align_items(Align::Center)
             .child(&meta_left)
@@ -443,14 +452,14 @@ impl ComposerWidget {
                 let status = self.status_text.clone();
                 let accent = self.theme.accent_vibe;
                 status
-                    .set_text(format!("{} running • esc stop • enter steer", SPINNER_FRAMES[0]))
+                    .set_text(format!("{} running · esc stop · enter steer", SPINNER_FRAMES[0]))
                     .fg(accent);
                 let handle = status.on_animation_tick(12.5, {
                     let status = status.clone();
                     move |_cx, tick: Tick| {
                         frame_idx = (frame_idx + tick.ticks as usize) % SPINNER_FRAMES.len();
                         status.set_text(format!(
-                            "{} running • esc stop • enter steer",
+                            "{} running · esc stop · enter steer",
                             SPINNER_FRAMES[frame_idx]
                         ));
                     }

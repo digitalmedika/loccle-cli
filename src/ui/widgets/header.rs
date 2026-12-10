@@ -14,18 +14,28 @@ pub struct HeaderWidget {
 
 impl HeaderWidget {
     pub fn new(app: &App, theme: &OpenCodeTheme) -> Self {
-        let title_text = Text::new(app, "New session").fg(theme.fg).bold();
-        let session_id_text = Text::new(app, "").fg(theme.muted);
+        let title_text = Text::new(app, "New session")
+            .fg(theme.fg)
+            .bold()
+            .height(1)
+            .min_width(0)
+            .shrink(1.0)
+            .truncate(true);
+        let session_id_text = Text::new(app, "").fg(theme.muted).shrink(0.0);
         let left = View::new(app)
             .row()
+            .grow(1.0)
+            .basis(0)
+            .min_width(0)
             .gap(2)
             .child(&title_text)
             .child(&session_id_text);
 
-        let tokens_text = Text::new(app, "0 / 128k (0%)").fg(theme.muted);
+        let tokens_text = Text::new(app, "0 / 128k (0%)").fg(theme.muted).shrink(0.0);
 
         let root = View::new(app)
             .row()
+            .gap(2)
             .justify(Justify::SpaceBetween)
             .align_items(Align::Center)
             .padding_x(2)

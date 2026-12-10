@@ -21,11 +21,16 @@ pub struct Cli {
     pub provider: Option<String>,
 
     /// Provider OpenAI-compatible base URL
-    #[arg(long = "provider-url", alias = "base-url", global = true, env = "PROVIDER_BASE_URL")]
+    #[arg(
+        long = "provider-url",
+        alias = "base-url",
+        global = true,
+        env = "PROVIDER_BASE_URL"
+    )]
     pub base_url: Option<String>,
 
     /// Provider API key
-    #[arg(long, global = true, env = "PROVIDER_API_KEY")]
+    #[arg(long, global = true, env = "PROVIDER_API_KEY", hide_env_values = true)]
     pub api_key: Option<String>,
 
     /// Initial agent mode: vibe, plan, safe, or auto

@@ -75,6 +75,14 @@ Workspace instruction files (**`AGENTS.md`**, **`CLAUDE.md`**, or **`.loccle/ins
 
 ### Example Environment Variables (`.env`)
 
+The three provider settings below can also be passed as CLI flags. A flag overrides its `.env` value for that invocation; omitted flags still use the normal configuration fallback.
+
+```bash
+loccle --model gpt-4.1 --provider-url https://api.openai.com/v1 --api-key '<KEY>'
+```
+
+Prefer `.env` or a securely injected `PROVIDER_API_KEY` for real keys. Keys passed as flags can appear in shell history and process arguments.
+
 ```bash
 PROVIDER_API_KEY="sk-..."
 PROVIDER_BASE_URL="https://api.openai.com/v1"
@@ -137,7 +145,7 @@ loccle run "Fix all compiler warnings and run cargo test"
 | :--- | :--- |
 | `-m, --model <MODEL>` | Model ID (env: `PROVIDER_MODEL`) |
 | `--provider <ID>` | Provider ID, defaults to `openai-compatible` (env: `PROVIDER_ID`) |
-| `--provider-url <URL>` | OpenAI-compatible base URL (alias `--base-url`) |
+| `--provider-url <URL>` | OpenAI-compatible base URL (alias `--base-url`; env: `PROVIDER_BASE_URL`) |
 | `--api-key <KEY>` | Provider API key (env: `PROVIDER_API_KEY`) |
 | `--mode <MODE>` | Initial mode: `vibe`, `plan`, `safe`, or `auto` |
 | `--edit-tool <TOOL>` | File editing tool: `apply-patch` (default) or `editor` |

@@ -140,7 +140,8 @@ impl AppConfig {
 
         // 3. Environment variable fallbacks
         let env_provider_id = env_non_empty("PROVIDER_ID");
-        let env_model_id = env_non_empty("PROVIDER_MODEL").or_else(|| env_non_empty("OPENAI_MODEL"));
+        let env_model_id =
+            env_non_empty("PROVIDER_MODEL").or_else(|| env_non_empty("OPENAI_MODEL"));
         let env_base_url =
             env_non_empty("PROVIDER_BASE_URL").or_else(|| env_non_empty("OPENAI_BASE_URL"));
         let env_api_key =
@@ -474,7 +475,13 @@ context_window = 64000
         let dir = tempfile::tempdir().unwrap();
         fs::write(
             dir.path().join(".loccle.toml"),
-            "mode = \"plan\"\nedit_tool = \"editor\"\n",
+            r#"
+mode = "plan"
+edit_tool = "editor"
+model_id = "file-model"
+base_url = "https://file.example/v1"
+api_key = "file-test-key"
+"#,
         )
         .unwrap();
 
@@ -488,10 +495,16 @@ context_window = 64000
             "apply-patch",
             "--model",
             "gpt-4.1",
+            "--provider-url",
+            "https://cli.example/v1",
+            "--api-key",
+            "cli-test-key",
         ]);
         let cfg = AppConfig::load(&cli).unwrap();
         assert_eq!(cfg.mode, VibeMode::Vibe);
         assert_eq!(cfg.edit_tool, EditToolKind::ApplyPatch);
         assert_eq!(cfg.model_id, "gpt-4.1");
+        assert_eq!(cfg.base_url, "https://cli.example/v1");
+        assert_eq!(cfg.api_key.as_deref(), Some("cli-test-key"));
     }
 }

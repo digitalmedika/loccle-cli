@@ -330,6 +330,43 @@ fn extract_tool_result_output(message: &loccle::AgentMessage) -> (String, bool) 
                     return (result_str.to_string(), is_error);
                 }
             }
+            if let Some(arr) = res.output.as_array() {
+                let mut sections = Vec::new();
+                let mut all_structured = !arr.is_empty();
+                for item in arr {
+                    let Some(obj) = item.as_object() else {
+                        all_structured = false;
+                        break;
+                    };
+                    if obj.get("success") == Some(&serde_json::Value::Bool(false)) {
+                        is_error = true;
+                    }
+                    let query = obj.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                    if let Some(err) = obj.get("error").and_then(|v| v.as_str()) {
+                        if !err.is_empty() {
+                            if arr.len() > 1 && !query.is_empty() {
+                                sections.push(format!("# {query}\n{err}"));
+                            } else {
+                                sections.push(err.to_string());
+                            }
+                            continue;
+                        }
+                    }
+                    if let Some(result_str) = obj.get("result").and_then(|v| v.as_str()) {
+                        if arr.len() > 1 && !query.is_empty() {
+                            sections.push(format!("# {query}\n{result_str}"));
+                        } else {
+                            sections.push(result_str.to_string());
+                        }
+                    } else {
+                        all_structured = false;
+                        break;
+                    }
+                }
+                if all_structured && !sections.is_empty() {
+                    return (sections.join("\n\n"), is_error);
+                }
+            }
             let text = match &res.output {
                 serde_json::Value::String(s) => s.clone(),
                 other => serde_json::to_string_pretty(other).unwrap_or_default(),

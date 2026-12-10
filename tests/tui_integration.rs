@@ -32,6 +32,7 @@ use loccle_cli::ui::keymap::AppKeymap;
 use loccle_cli::ui::layout::WorkspaceLayout;
 use loccle_cli::ui::mount_tui;
 use loccle_cli::ui::theme::OpenCodeTheme;
+use loccle_cli::ui::widgets::sidebar::SidebarWidget;
 use loccle_cli::ui::widgets::tool_card::ToolCardWidget;
 use loccle_cli::workspace::git_info::GitInfo;
 
@@ -51,7 +52,7 @@ fn test_config(workspace: &std::path::Path, data_dir: PathBuf) -> AppConfig {
 
 #[test]
 fn tool_card_copy_stays_on_header_row() {
-    let app = TestApp::new(48, 12);
+    let app = TestApp::new(56, 12);
     let theme = OpenCodeTheme::opencode_dark();
     let card = ToolCardWidget::new(
         app.app(),
@@ -65,20 +66,42 @@ fn tool_card_copy_stays_on_header_row() {
     card.finish(false, Some(15_710), "Selected answer", &[]);
 
     let screen = app.text();
-    let mut lines = screen.lines();
-    let header = lines.next().unwrap();
-    assert!(header.contains("Ask:"), "{screen}");
+    let (header_row_idx, header) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("Ask:"))
+        .expect(&screen);
+    assert_eq!(header_row_idx, 1, "Expected 1 row top padding inside card:\n{screen}");
     let (before_copy, _) = header.split_once("[Copy]").expect(&screen);
     let (before_duration, _) = header.split_once("15.71s").expect(&screen);
     let duration_col = before_duration.chars().count();
-    assert!(lines.all(|line| line.trim().is_empty()), "{screen}");
+    assert!(
+        screen
+            .lines()
+            .enumerate()
+            .filter(|(idx, _)| *idx != header_row_idx)
+            .all(|(_, line)| line.trim().is_empty() || line.trim() == "│"),
+        "{screen}"
+    );
 
-    app.click(before_copy.chars().count() as u16, 0);
+    app.click(before_copy.chars().count() as u16, header_row_idx as u16);
     let screen = app.text();
-    let header = screen.lines().next().unwrap();
+    let header = screen.lines().nth(header_row_idx).unwrap();
     assert!(header.contains("[Copied ✓]"), "{screen}");
     let (before_duration, _) = header.split_once("15.71s").expect(&screen);
     assert_eq!(before_duration.chars().count(), duration_col);
+}
+
+#[test]
+fn sidebar_omits_model_and_edit_tool() {
+    let app = TestApp::new(40, 20);
+    let theme = OpenCodeTheme::opencode_dark();
+    let sidebar = SidebarWidget::new(app.app(), &theme);
+    app.root().add(&sidebar.root);
+
+    let screen = app.text();
+    assert!(screen.contains("Tokens:") && screen.contains("Checkpoints:"));
+    assert!(!screen.contains("Model:") && !screen.contains("Edit tool:"));
 }
 
 #[test]
