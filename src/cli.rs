@@ -9,6 +9,13 @@ use crate::modes::VibeMode;
 #[command(
     name = "loccle",
     version,
+    disable_version_flag = true,
+    arg(clap::Arg::new("version")
+        .short('v')
+        .visible_short_alias('V')
+        .long("version")
+        .action(clap::ArgAction::Version)
+        .help("Print version")),
     about = "OpenCode-style Rust Vibe Coding CLI powered by OpenTUI and Loccle SDK"
 )]
 pub struct Cli {

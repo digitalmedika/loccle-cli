@@ -37,7 +37,7 @@ Install the [latest release](https://github.com/digitalmedika/loccle-cli/release
 
 ```bash
 curl -fsSL https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.sh | bash
-loccle --version
+loccle -v
 ```
 
 The installer verifies the SHA-256 checksum and installs to `~/.local/bin` without `sudo`. If `loccle` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration.
@@ -156,6 +156,7 @@ loccle run "Fix all compiler warnings and run cargo test"
 
 | Flag | Description |
 | :--- | :--- |
+| `-v, -V, --version` | Print the installed Loccle version |
 | `-m, --model <MODEL>` | Model ID (env: `PROVIDER_MODEL`) |
 | `--provider <ID>` | Provider ID, defaults to `openai-compatible` (env: `PROVIDER_ID`) |
 | `--provider-url <URL>` | OpenAI-compatible base URL (alias `--base-url`; env: `PROVIDER_BASE_URL`) |
