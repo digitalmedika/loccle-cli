@@ -34,6 +34,8 @@ pub struct ComposerWidget {
     status_text: Text,
     hints_text: Text,
     leader_badge: Text,
+    footer_row: View,
+    inner_column: View,
     app: App,
     cwd: PathBuf,
     theme: OpenCodeTheme,
@@ -57,14 +59,12 @@ impl ComposerWidget {
         on_submit: impl Fn(&mut Cx<'_>, String, Vec<ImageAttachment>) + 'static,
     ) -> Self {
         let input = Textarea::new(app)
-            .height(3)
+            .height(2)
             .wrap(WrapMode::Word)
-            .placeholder(
-                "Ask anything, @file to mention, Ctrl+V paste image... (Enter send/steer, Shift+Enter newline)",
-            )
+            .placeholder("Ask anything... (@ mention files, / commands)")
             .placeholder_color(theme.muted)
             .colors(theme.fg, theme.surface)
-            .focused_colors(theme.fg, theme.surface_elevated)
+            .focused_colors(theme.fg, theme.surface)
             .bind("return", EditorAction::Submit)
             .bind("shift+return", EditorAction::Newline)
             .bind("alt+return", EditorAction::Newline)
@@ -121,10 +121,13 @@ impl ComposerWidget {
 
         let box_view = View::new(app)
             .column()
+            .width(Length::percent(100.0))
             .border(BorderStyle::Rounded)
             .border_color(theme.mode_color(initial_mode))
             .bg(theme.surface)
-            .padding_x(1)
+            .padding_x(2)
+            .padding_edge(Edge::Top, 1)
+            .gap(1)
             .child(&attachments_row)
             .child(&input)
             .child(&meta_row);
@@ -139,18 +142,26 @@ impl ComposerWidget {
 
         let footer_row = View::new(app)
             .row()
+            .width(Length::percent(100.0))
             .justify(Justify::SpaceBetween)
             .padding_x(1)
             .child(&hints_text)
             .child(&leader_badge);
 
-        let root = View::new(app)
+        let inner_column = View::new(app)
             .column()
-            .padding_x(1)
-            .bg(theme.bg)
+            .width(Length::percent(100.0))
             .child(&mention_popup)
             .child(&box_view)
             .child(&footer_row);
+
+        let root = View::new(app)
+            .column()
+            .width(Length::percent(100.0))
+            .align_items(Align::Center)
+            .padding_x(1)
+            .bg(theme.bg)
+            .child(&inner_column);
 
         let composer = Self {
             root,
@@ -164,6 +175,8 @@ impl ComposerWidget {
             status_text,
             hints_text,
             leader_badge,
+            footer_row,
+            inner_column,
             app: app.clone(),
             cwd,
             theme: theme.clone(),
@@ -221,6 +234,26 @@ impl ComposerWidget {
 
     pub fn focus(&self) {
         self.input.focus();
+    }
+
+    /// Switch composer width and footer strip between centered OpenCode Welcome Screen
+    /// and full-width Active Session View without reparenting or losing focus.
+    pub fn set_home_mode(&self, on_home: bool) {
+        if on_home {
+            self.inner_column
+                .width(Length::percent(76.0))
+                .max_width(82)
+                .min_width(52);
+            self.hints_text.visible(false);
+            self.footer_row.visible(!self.leader_badge.text().is_empty());
+        } else {
+            self.inner_column
+                .width(Length::percent(100.0))
+                .max_width(Length::percent(100.0))
+                .min_width(0);
+            self.hints_text.visible(true);
+            self.footer_row.visible(true);
+        }
     }
 
     pub fn is_mention_popup_open(&self) -> bool {
@@ -387,8 +420,12 @@ impl ComposerWidget {
         if active {
             self.leader_badge
                 .set_text("LEADER (n:new l:sessions m:model u:rewind f:fork c:compact b:sidebar q:quit)");
+            self.footer_row.visible(true);
         } else {
             self.leader_badge.set_text("");
+            if !self.hints_text.is_visible() {
+                self.footer_row.visible(false);
+            }
         }
     }
 

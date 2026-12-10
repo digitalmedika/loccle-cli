@@ -113,11 +113,12 @@ impl WorkspaceLayout {
             .grow(1.0)
             .bg(theme.bg)
             .child(&header.root)
-            .child(&home.root)
+            .child(&home.top)
             .child(&session_body)
             .child(&terminal_drawer.root)
             .child(&dock.root)
-            .child(&composer.root);
+            .child(&composer.root)
+            .child(&home.bottom);
 
         app.root()
             .column()
@@ -161,6 +162,7 @@ impl WorkspaceLayout {
             layout_resize.refresh_sidebar_visibility();
         });
 
+        layout.composer.set_home_mode(true);
         layout.composer.focus();
         layout
     }
@@ -202,6 +204,7 @@ impl WorkspaceLayout {
             st.in_session_view = true;
             drop(st);
             self.home.set_visible(false);
+            self.composer.set_home_mode(false);
             self.header.set_visible(true);
             self.session_body.visible(true);
             self.refresh_sidebar_visibility();
@@ -214,6 +217,7 @@ impl WorkspaceLayout {
         self.session_body.visible(false);
         self.sidebar.set_visible(false);
         self.home.set_visible(true);
+        self.composer.set_home_mode(true);
     }
 
     pub fn apply_event(&self, event: UiEvent) {

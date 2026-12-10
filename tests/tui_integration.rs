@@ -102,7 +102,8 @@ fn home_screen_renders_cleanly_and_stays_idle_at_zero_frames() {
     let _ = layout;
 
     let screen = app.text();
-    assert!(screen.contains("l o c c l e"), "Home logo should render:\n{screen}");
+    assert!(screen.contains("loccle v"), "Home footer version should render:\n{screen}");
+    assert!(screen.contains("█   ▄▄▄"), "Home block logo should render:\n{screen}");
     assert!(screen.contains("VIBE"), "Mode badge should show VIBE:\n{screen}");
     assert!(screen.contains("mock-vibe-1"), "Model label should render:\n{screen}");
 
@@ -259,7 +260,7 @@ fn approval_dock_and_ask_question_dock_handle_user_choices() {
         context_window: 128_000,
         git: GitInfo::default(),
     });
-    assert!(app.text().contains("l o c c l e"));
+    assert!(app.text().contains("loccle v"));
 }
 
 #[test]
