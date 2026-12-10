@@ -5,6 +5,7 @@ use loccle::{AbortHandle, AgentRunStatus, SteerHandle};
 use opentui::app::AppProxy;
 use tokio::sync::{mpsc, oneshot};
 
+use crate::agent::context::ImageAttachment;
 use crate::agent::diff_preview::{FileDiffPreview, ModifiedFileStat};
 use crate::config::EditToolKind;
 use crate::modes::VibeMode;
@@ -17,7 +18,10 @@ pub struct UiDrainSignal;
 /// Commands sent from the OpenTUI main thread to the Tokio `SessionController`.
 #[derive(Debug, Clone)]
 pub enum UiCommand {
-    SubmitPrompt(String),
+    SubmitPrompt {
+        prompt: String,
+        images: Vec<ImageAttachment>,
+    },
     SetMode(VibeMode),
     SetModel {
         model_id: String,
@@ -28,6 +32,17 @@ pub enum UiCommand {
     NewSession,
     ResumeSession(String),
     ListSessions,
+    SearchSessions(String),
+    ListCheckpoints,
+    RestoreCheckpoint {
+        run_count: usize,
+        restore_workspace: bool,
+    },
+    ForkSession {
+        target_id: Option<String>,
+        before_run_count: Option<usize>,
+    },
+    CompactSession,
     Shutdown,
 }
 
@@ -124,6 +139,24 @@ pub struct SessionSummary {
 }
 
 #[derive(Debug, Clone)]
+pub struct SessionSearchResult {
+    pub session_id: String,
+    pub title: String,
+    pub snippet: String,
+    pub role: String,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct CheckpointSummary {
+    pub run_count: usize,
+    pub git_ref: String,
+    pub created_at: u64,
+    pub kind: String,
+    pub prompt_preview: String,
+}
+
+#[derive(Debug, Clone)]
 pub enum ReplayItem {
     User {
         text: String,
@@ -197,6 +230,23 @@ pub enum UiEvent {
         context_window: u64,
     },
     SessionList(Vec<SessionSummary>),
+    SessionSearchResults {
+        query: String,
+        hits: Vec<SessionSearchResult>,
+    },
+    CheckpointList(Vec<CheckpointSummary>),
+    CheckpointRestored {
+        run_count: usize,
+        restore_workspace: bool,
+        messages: Vec<ReplayItem>,
+        checkpoints: usize,
+        git: GitInfo,
+    },
+    CompactionDone {
+        before_messages: usize,
+        after_messages: usize,
+        summary: String,
+    },
     RunFinished {
         status: AgentRunStatus,
         error: Option<String>,
@@ -271,7 +321,6 @@ impl EventCoalescer {
     pub fn push_event(&self, event: UiEvent) {
         let should_wake = {
             let mut guard = self.buffer.lock().unwrap();
-            // Flush accumulated streaming deltas right before non-delta events to preserve ordering.
             if !guard.pending_text.is_empty() || !guard.pending_reasoning.is_empty() {
                 let text = std::mem::take(&mut guard.pending_text);
                 let reasoning = std::mem::take(&mut guard.pending_reasoning);

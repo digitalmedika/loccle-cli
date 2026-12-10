@@ -3,6 +3,7 @@ use clap::Parser;
 use loccle_cli::cli::{Cli, Command};
 use loccle_cli::config::AppConfig;
 use loccle_cli::headless::run_headless;
+use loccle_cli::ui::inline::run_inline_tui;
 use loccle_cli::ui::run_tui;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,7 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => {
             let initial_prompt = cli.initial_prompt();
-            run_tui(config, initial_prompt, osc7577_token)?;
+            if cli.inline {
+                run_inline_tui(config, initial_prompt, osc7577_token)?;
+            } else {
+                run_tui(config, initial_prompt, osc7577_token)?;
+            }
             Ok(())
         }
     }

@@ -4,5 +4,6 @@ pub mod header;
 pub mod home;
 pub mod modal;
 pub mod sidebar;
+pub mod terminal_drawer;
 pub mod timeline;
 pub mod tool_card;

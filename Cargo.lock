@@ -961,9 +961,11 @@ dependencies = [
 name = "loccle-cli"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "clap",
  "dotenvy",
  "futures",
+ "ignore",
  "loccle",
  "opentui",
  "serde",

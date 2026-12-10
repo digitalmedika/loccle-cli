@@ -1,11 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use opentui::native::{ProgramKind, ProgramState};
 use opentui::prelude::*;
 
 use crate::agent::bridge::{ReplayItem, UiEvent};
+use crate::agent::context::ImageAttachment;
 use crate::config::AppConfig;
 use crate::modes::VibeMode;
+use crate::ui::inline::{register_program_resume, report_program_status};
 use crate::ui::theme::OpenCodeTheme;
 use crate::ui::widgets::composer::ComposerWidget;
 use crate::ui::widgets::dock::InteractionDock;
@@ -13,7 +16,9 @@ use crate::ui::widgets::header::HeaderWidget;
 use crate::ui::widgets::home::HomeWidget;
 use crate::ui::widgets::modal::{ModalOverlay, ModalResult};
 use crate::ui::widgets::sidebar::SidebarWidget;
+use crate::ui::widgets::terminal_drawer::TerminalDrawer;
 use crate::ui::widgets::timeline::TimelineWidget;
+use crate::workspace::file_index::FileIndex;
 use crate::workspace::git_info::GitInfo;
 
 const SIDEBAR_AUTO_HIDE_WIDTH: u32 = 115;
@@ -27,8 +32,11 @@ pub struct WorkspaceLayout {
     pub timeline: TimelineWidget,
     pub sidebar: SidebarWidget,
     pub dock: InteractionDock,
+    pub terminal_drawer: TerminalDrawer,
     pub composer: ComposerWidget,
     pub modal: ModalOverlay,
+    pub file_index: FileIndex,
+    app: App,
     session_body: View,
     state: Rc<RefCell<UiState>>,
     sidebar_user_pref: Rc<Cell<Option<bool>>>,
@@ -53,16 +61,21 @@ impl WorkspaceLayout {
         app: &App,
         theme: &OpenCodeTheme,
         config: AppConfig,
-        on_submit: impl Fn(&mut Cx<'_>, String) + 'static,
+        on_submit: impl Fn(&mut Cx<'_>, String, Vec<ImageAttachment>) + 'static,
         on_modal_result: impl Fn(&mut Cx<'_>, ModalResult) + 'static,
+        on_session_search: impl Fn(String) + 'static,
     ) -> Self {
         let git = GitInfo::detect(&config.cwd);
         let initial_mode = config.mode;
         let initial_model = config.model_id.clone();
         let initial_cw = config.context_window;
         let edit_tool = config.edit_tool;
+        let cwd = config.cwd.clone();
 
-        let home = HomeWidget::new(app, theme, &config.cwd, &git);
+        let file_index = FileIndex::new(cwd.clone());
+        file_index.scan_async();
+
+        let home = HomeWidget::new(app, theme, &cwd, &git);
         let header = HeaderWidget::new(app, theme);
         header.set_visible(false);
 
@@ -72,8 +85,21 @@ impl WorkspaceLayout {
         sidebar.update_model(&initial_model);
 
         let dock = InteractionDock::new(app, theme);
-        let composer = ComposerWidget::new(app, theme, initial_mode, &initial_model, on_submit);
-        let modal = ModalOverlay::new(app, theme, on_modal_result);
+        let terminal_drawer = TerminalDrawer::new(app, theme, cwd.clone());
+        let composer = ComposerWidget::new(
+            app,
+            theme,
+            cwd,
+            file_index.clone(),
+            initial_mode,
+            &initial_model,
+            on_submit,
+        );
+        let comp_on_term_close = composer.clone();
+        terminal_drawer.on_close(move || {
+            comp_on_term_close.focus();
+        });
+        let modal = ModalOverlay::new(app, theme, on_modal_result, on_session_search);
 
         let session_body = View::new(app)
             .row()
@@ -89,6 +115,7 @@ impl WorkspaceLayout {
             .child(&header.root)
             .child(&home.root)
             .child(&session_body)
+            .child(&terminal_drawer.root)
             .child(&dock.root)
             .child(&composer.root);
 
@@ -116,8 +143,11 @@ impl WorkspaceLayout {
             timeline,
             sidebar,
             dock,
+            terminal_drawer,
             composer,
             modal,
+            file_index,
+            app: app.clone(),
             session_body,
             state,
             sidebar_user_pref: Rc::new(Cell::new(None)),
@@ -125,7 +155,6 @@ impl WorkspaceLayout {
             config: Rc::new(RefCell::new(config)),
         };
 
-        // Responsive sidebar auto-hide on narrow terminal widths.
         let layout_resize = layout.clone();
         app.on_layout_changed(move |_cx, width, _height| {
             layout_resize.last_width.set(width);
@@ -138,6 +167,10 @@ impl WorkspaceLayout {
 
     pub fn current_mode(&self) -> VibeMode {
         self.state.borrow().mode
+    }
+
+    pub fn current_session_id(&self) -> String {
+        self.state.borrow().session_id.clone()
     }
 
     pub fn is_running(&self) -> bool {
@@ -216,8 +249,11 @@ impl WorkspaceLayout {
                 self.composer.set_mode(mode);
                 self.composer.set_model(&model_id);
                 self.composer.set_running(false);
-                self.home
-                    .update_workspace(&self.config.borrow().cwd, &git);
+                let cwd = self.config.borrow().cwd.clone();
+                self.home.update_workspace(&cwd, &git);
+                self.app.set_title(&format!("loccle — {title}"));
+                register_program_resume(&self.app, &session_id, &cwd, false);
+                report_program_status(&self.app, ProgramState::Idle, &title, "Ready");
 
                 if messages.is_empty() {
                     self.timeline.clear();
@@ -232,6 +268,8 @@ impl WorkspaceLayout {
                 self.state.borrow_mut().is_running = true;
                 self.enter_session_view();
                 self.composer.set_running(true);
+                let title = self.state.borrow().title.clone();
+                report_program_status(&self.app, ProgramState::Working, &title, "Agent running");
             }
             UiEvent::UserMessage {
                 text,
@@ -302,11 +340,27 @@ impl WorkspaceLayout {
             }
             UiEvent::ApprovalRequested(pending) => {
                 self.enter_session_view();
+                let summary = pending.summary.clone();
                 self.dock.show_approval(pending);
+                let title = self.state.borrow().title.clone();
+                report_program_status(
+                    &self.app,
+                    ProgramState::Blocked(Some(ProgramKind::Permission)),
+                    &title,
+                    &summary,
+                );
             }
             UiEvent::QuestionRequested(pending) => {
                 self.enter_session_view();
+                let q = pending.question.clone();
                 self.dock.show_question(pending);
+                let title = self.state.borrow().title.clone();
+                report_program_status(
+                    &self.app,
+                    ProgramState::Blocked(Some(ProgramKind::Question)),
+                    &title,
+                    &q,
+                );
             }
             UiEvent::UsageUpdated {
                 input_tokens,
@@ -347,6 +401,50 @@ impl WorkspaceLayout {
             UiEvent::SessionList(sessions) => {
                 self.modal.open_session_picker(&sessions);
             }
+            UiEvent::SessionSearchResults { query, hits } => {
+                self.modal.open_session_search_results(&query, &hits);
+            }
+            UiEvent::CheckpointList(checkpoints) => {
+                self.modal.open_rewind_picker(&checkpoints);
+            }
+            UiEvent::CheckpointRestored {
+                run_count,
+                restore_workspace,
+                messages,
+                checkpoints,
+                git,
+            } => {
+                let (session_id, mode) = {
+                    let mut st = self.state.borrow_mut();
+                    st.checkpoints = checkpoints;
+                    st.git = git.clone();
+                    (st.session_id.clone(), st.mode)
+                };
+                self.sidebar
+                    .update_session_meta(&session_id, checkpoints, &git);
+                if restore_workspace {
+                    self.sidebar.update_modified_files(&[]);
+                    self.file_index.scan_async();
+                }
+                self.home
+                    .update_workspace(&self.config.borrow().cwd, &git);
+
+                self.enter_session_view();
+                self.timeline.replay_history(&messages, mode);
+                let scope = if restore_workspace {
+                    "chat + workspace files restored"
+                } else {
+                    "chat trimmed, workspace kept"
+                };
+                self.timeline
+                    .add_notice(&format!("Rewound to turn #{run_count} ({scope})"), false);
+                self.composer.focus();
+            }
+            UiEvent::CompactionDone { summary, .. } => {
+                self.enter_session_view();
+                self.timeline.add_notice(&summary, false);
+                self.composer.set_status_notice("compacted");
+            }
             UiEvent::RunFinished {
                 status,
                 error,
@@ -367,11 +465,17 @@ impl WorkspaceLayout {
                     .update_session_meta(&session_id, checkpoints, &git);
                 self.home
                     .update_workspace(&self.config.borrow().cwd, &git);
+                self.file_index.scan_async();
 
+                let title = self.state.borrow().title.clone();
                 if let Some(err) = error {
                     self.timeline.add_notice(&err, true);
+                    report_program_status(&self.app, ProgramState::Error, &title, &err);
                 } else if matches!(status, loccle::AgentRunStatus::Aborted) {
                     self.timeline.add_notice("Run interrupted by user", false);
+                    report_program_status(&self.app, ProgramState::Idle, &title, "Interrupted");
+                } else {
+                    report_program_status(&self.app, ProgramState::Done, &title, "Done");
                 }
                 self.composer.focus();
             }
@@ -380,6 +484,8 @@ impl WorkspaceLayout {
                 self.timeline.add_notice(&err, true);
                 self.composer.set_running(false);
                 self.state.borrow_mut().is_running = false;
+                let title = self.state.borrow().title.clone();
+                report_program_status(&self.app, ProgramState::Error, &title, &err);
             }
         }
     }

@@ -207,14 +207,14 @@ loccle-cli/
 
 ## Backlog Lanjutan (Di Luar Cakupan Awal)
 
-### Tahap 4 — `@file` Atomic Mentions, Multimodal Paste, Time-Travel Rewind & Fork
-- [ ] Indeks file workspace berbasis `ignore` + popup fuzzy `@file` yang menyisipkan `ExtmarkOptions::default().atomic()` di composer.
-- [ ] Paste gambar langsung dari clipboard (`App::read_clipboard_as("image/png")`) sebagai lampiran multimodal (`modelSupportsImages`).
-- [ ] Modal `/rewind` (`Ctrl+X u`) untuk rollback percakapan **dan/atau** file kerja Git via `ManagedSession::restore_checkpoint(run_count, restore_workspace)`.
-- [ ] Percabangan sesi `/fork` via `SessionStore::fork_session` & pencarian sesi full-text BM25 via `SessionStore::search_messages`.
-- [ ] Auto-compaction (`persisted_compaction` + `auto_basic_compaction`) & perintah manual `/compact`.
+### Tahap 4 — `@file` Atomic Mentions, Multimodal Paste, Time-Travel Rewind & Fork ✅ selesai
+- [x] Indeks file workspace berbasis `ignore` + popup fuzzy `@file` yang menyisipkan `ExtmarkOptions::default().atomic()` di composer.
+- [x] Paste gambar langsung dari clipboard (`App::read_clipboard_as("image/png")`) sebagai lampiran multimodal (`modelSupportsImages`).
+- [x] Modal `/rewind` (`Ctrl+X u`) untuk rollback percakapan **dan/atau** file kerja Git via `ManagedSession::restore_checkpoint(run_count, restore_workspace)`.
+- [x] Percabangan sesi `/fork` via `SessionStore::fork_session` & pencarian sesi full-text BM25 via `SessionStore::search_messages`.
+- [x] Auto-compaction (`persisted_compaction` + `auto_basic_compaction`) & perintah manual `/compact`.
 
-### Tahap 5 — Embedded PTY Terminal, Inline Split-Footer & Terminal Protocols
-- [ ] Toggleable Embedded PTY Terminal (`opentui::TerminalView` dengan `opentui::pty::shell()`) di panel bawah.
-- [ ] Mode opsional `loccle --inline` menggunakan `opentui::split::{SplitFooter, Scrollback}`.
-- [ ] Integrasi penuh `OSC 7577` (`set_program_resume`), `OSC 7501` (`set_program_status`), dan tombol copy satu klik (`OSC 52`) di setiap blok kode & diff.
+### Tahap 5 — Embedded PTY Terminal, Inline Split-Footer & Terminal Protocols ✅ selesai
+- [x] Toggleable Embedded PTY Terminal (`opentui::TerminalView` dengan `opentui::pty::shell()`) di panel bawah.
+- [x] Mode opsional `loccle --inline` menggunakan `opentui::split::{SplitFooter, Scrollback}`.
+- [x] Integrasi penuh `OSC 7577` (`set_program_resume`), `OSC 7501` (`set_program_status`), dan tombol copy satu klik (`OSC 52`) di setiap blok kode & diff.

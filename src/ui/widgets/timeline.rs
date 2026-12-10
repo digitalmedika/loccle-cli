@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use opentui::prelude::*;
 
@@ -17,6 +18,8 @@ struct ActiveAssistantSlot {
     reasoning_text: Text,
     reasoning_buf: String,
     markdown: Markdown,
+    text_buf: Rc<RefCell<String>>,
+    copy_row: View,
     has_text: bool,
 }
 
@@ -32,6 +35,7 @@ pub struct TimelineWidget {
     thinking_blocks: Rc<RefCell<Vec<(View, Text)>>>,
     show_thinking: Rc<Cell<bool>>,
     has_items: Rc<Cell<bool>>,
+    last_assistant_text: Rc<RefCell<String>>,
 }
 
 impl TimelineWidget {
@@ -53,7 +57,12 @@ impl TimelineWidget {
             thinking_blocks: Rc::new(RefCell::new(Vec::new())),
             show_thinking: Rc::new(Cell::new(true)),
             has_items: Rc::new(Cell::new(false)),
+            last_assistant_text: Rc::new(RefCell::new(String::new())),
         }
+    }
+
+    pub fn last_assistant_text(&self) -> String {
+        self.last_assistant_text.borrow().clone()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -65,6 +74,7 @@ impl TimelineWidget {
         self.scroll.clear();
         self.tool_cards.borrow_mut().clear();
         self.thinking_blocks.borrow_mut().clear();
+        self.last_assistant_text.borrow_mut().clear();
         self.has_items.set(false);
     }
 
@@ -132,6 +142,7 @@ impl TimelineWidget {
                 slot.markdown.visible(true);
                 slot.has_text = true;
             }
+            slot.text_buf.borrow_mut().push_str(text_delta);
             slot.markdown.append(text_delta);
         }
         self.scroll.scroll_to_bottom();
@@ -140,6 +151,11 @@ impl TimelineWidget {
     pub fn seal_assistant(&self) {
         if let Some(slot) = self.active_assistant.borrow_mut().take() {
             slot.markdown.streaming(false);
+            let final_text = slot.text_buf.borrow().clone();
+            if !final_text.trim().is_empty() {
+                *self.last_assistant_text.borrow_mut() = final_text;
+                slot.copy_row.visible(true);
+            }
             if slot.reasoning_buf.is_empty() {
                 slot.reasoning_box.visible(false);
             } else {
@@ -294,12 +310,38 @@ impl TimelineWidget {
             .conceal(true)
             .visible(false);
 
+        let text_buf = Rc::new(RefCell::new(String::new()));
+        let copy_btn = Text::new(&self.app, "[Copy]").fg(self.theme.muted);
+        let buf_for_copy = text_buf.clone();
+        let btn_for_copy = copy_btn.clone();
+        let success_color = self.theme.success;
+        let muted_color = self.theme.muted;
+        copy_btn.on_click(move |cx, _mouse| {
+            let text = buf_for_copy.borrow().clone();
+            if !text.is_empty() {
+                let _ = cx.app().copy_to_clipboard(&text);
+                btn_for_copy.set_text("[Copied ✓]").fg(success_color);
+                let btn_reset = btn_for_copy.clone();
+                cx.app().set_timeout(Duration::from_millis(1500), move |_| {
+                    btn_reset.set_text("[Copy]").fg(muted_color);
+                });
+            }
+            cx.stop_propagation();
+        });
+
+        let copy_row = View::new(&self.app)
+            .row()
+            .justify(Justify::End)
+            .visible(false)
+            .child(&copy_btn);
+
         let assistant_wrap = View::new(&self.app)
             .column()
             .gap(1)
             .padding_x(1)
             .child(&reasoning_box)
-            .child(&markdown);
+            .child(&markdown)
+            .child(&copy_row);
 
         self.scroll.add(&assistant_wrap);
 
@@ -309,6 +351,8 @@ impl TimelineWidget {
             reasoning_text,
             reasoning_buf: String::new(),
             markdown,
+            text_buf,
+            copy_row,
             has_text: false,
         }
     }

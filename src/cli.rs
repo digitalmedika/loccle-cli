@@ -52,6 +52,10 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub max_iterations: Option<u32>,
 
+    /// Run in compact inline split-footer mode (writes transcript to native terminal scrollback)
+    #[arg(long, global = true)]
+    pub inline: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 

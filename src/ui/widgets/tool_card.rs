@@ -1,6 +1,7 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use opentui::prelude::*;
 
@@ -21,6 +22,7 @@ pub struct ToolCardWidget {
     header_text: Text,
     meta_text: Text,
     body_container: View,
+    copy_payload: Rc<RefCell<String>>,
     expanded: Rc<Cell<bool>>,
     diff_rendered: Rc<Cell<bool>>,
 }
@@ -48,12 +50,37 @@ impl ToolCardWidget {
             .child(&icon_text)
             .child(&header_text);
 
+        let copy_payload = Rc::new(RefCell::new(build_initial_copy_payload(diffs, commands)));
+        let copy_btn = Text::new(app, "[Copy]").fg(theme.muted);
+        let payload_click = copy_payload.clone();
+        let copy_btn_click = copy_btn.clone();
+        let success_color = theme.success;
+        let muted_color = theme.muted;
+        copy_btn.on_click(move |cx, _mouse| {
+            let text = payload_click.borrow().clone();
+            if !text.is_empty() {
+                let _ = cx.app().copy_to_clipboard(&text);
+                copy_btn_click.set_text("[Copied ✓]").fg(success_color);
+                let btn_reset = copy_btn_click.clone();
+                cx.app().set_timeout(Duration::from_millis(1500), move |_| {
+                    btn_reset.set_text("[Copy]").fg(muted_color);
+                });
+            }
+            cx.stop_propagation();
+        });
+
+        let header_right = View::new(app)
+            .row()
+            .gap(1)
+            .child(&copy_btn)
+            .child(&meta_text);
+
         let header_row = View::new(app)
             .row()
             .justify(Justify::SpaceBetween)
             .align_items(Align::Center)
             .child(&header_left)
-            .child(&meta_text);
+            .child(&header_right);
 
         let expanded = Rc::new(Cell::new(is_patch || is_shell));
         let body_container = View::new(app)
@@ -112,6 +139,7 @@ impl ToolCardWidget {
             header_text,
             meta_text,
             body_container,
+            copy_payload,
             expanded,
             diff_rendered,
         }
@@ -165,6 +193,13 @@ impl ToolCardWidget {
         self.meta_text.set_text(hint);
 
         if matches!(self.tool_name.as_str(), "apply_patch" | "editor") {
+            if !diffs.is_empty() {
+                *self.copy_payload.borrow_mut() = diffs
+                    .iter()
+                    .map(|d| d.unified_diff.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
             if !self.diff_rendered.get() && !diffs.is_empty() {
                 render_diffs_into(&self.app, &self.theme, &self.body_container, diffs);
                 self.diff_rendered.set(true);
@@ -180,6 +215,15 @@ impl ToolCardWidget {
 
         let trimmed = output.trim();
         if !trimmed.is_empty() {
+            {
+                let mut payload = self.copy_payload.borrow_mut();
+                if payload.is_empty() {
+                    *payload = trimmed.to_string();
+                } else {
+                    payload.push('\n');
+                    payload.push_str(trimmed);
+                }
+            }
             let preview = truncate_output(trimmed, 24);
             let line_count = preview.lines().count().clamp(1, 14) as u32;
             let code = Code::new(&self.app)
@@ -240,6 +284,20 @@ pub fn render_diffs_into(
             .child(&diff_widget);
         container.add(&file_box);
     }
+}
+
+fn build_initial_copy_payload(diffs: &[FileDiffPreview], commands: &[String]) -> String {
+    if !diffs.is_empty() {
+        return diffs
+            .iter()
+            .map(|d| d.unified_diff.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    if !commands.is_empty() {
+        return commands.join("\n");
+    }
+    String::new()
 }
 
 fn tool_prefix_icon(tool_name: &str) -> &'static str {

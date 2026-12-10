@@ -1,19 +1,24 @@
+pub mod inline;
 pub mod keymap;
 pub mod layout;
 pub mod theme;
 pub mod widgets;
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use loccle::AgentModel;
+use opentui::native::{ClipboardOutcome, ProgramState};
 use opentui::prelude::*;
 
 use crate::agent::bridge::{EventCoalescer, UiCommand, UiDrainSignal, WorkerBridge};
+use crate::agent::context::ImageAttachment;
 use crate::agent::controller::SessionController;
 use crate::config::AppConfig;
 use crate::modes::VibeMode;
+use crate::ui::inline::report_program_status;
 use crate::ui::keymap::{AppKeymap, UiAction};
 use crate::ui::layout::WorkspaceLayout;
 use crate::ui::theme::{OpenCodeTheme, prewarm_grammars_async};
@@ -96,6 +101,36 @@ pub fn mount_tui(
                 UiAction::OpenModels => {
                     layout.modal.open_model_picker(&presets);
                 }
+                UiAction::OpenRewind => {
+                    bridge.send(UiCommand::ListCheckpoints);
+                }
+                UiAction::ForkSession => {
+                    bridge.abort_active_run();
+                    bridge.send(UiCommand::ForkSession {
+                        target_id: None,
+                        before_run_count: None,
+                    });
+                }
+                UiAction::CompactSession => {
+                    bridge.send(UiCommand::CompactSession);
+                }
+                UiAction::PasteClipboard => {
+                    trigger_clipboard_paste(cx.app(), layout.clone());
+                }
+                UiAction::CopyLastResponse => {
+                    let last = layout.timeline.last_assistant_text();
+                    if last.is_empty() {
+                        layout.composer.set_status_notice("no response to copy");
+                    } else {
+                        let _ = cx.app().copy_to_clipboard(&last);
+                        layout
+                            .composer
+                            .set_status_notice("copied last response (OSC 52)");
+                    }
+                }
+                UiAction::ToggleTerminal => {
+                    layout.terminal_drawer.toggle();
+                }
                 UiAction::ToggleSidebar => {
                     layout.toggle_sidebar();
                 }
@@ -110,6 +145,8 @@ pub fn mount_tui(
                 UiAction::Quit => {
                     bridge.abort_active_run();
                     bridge.send(UiCommand::Shutdown);
+                    cx.app().clear_program_resume();
+                    report_program_status(cx.app(), ProgramState::Clear, "", "");
                     cx.quit();
                 }
             }
@@ -121,21 +158,23 @@ pub fn mount_tui(
         let layout_slot = layout_slot.clone();
         let bridge = bridge.clone();
         let dispatch = dispatch_action.clone();
-        move |cx: &mut Cx<'_>, text: String| {
+        move |cx: &mut Cx<'_>, text: String, images: Vec<ImageAttachment>| {
             let Some(layout) = layout_slot.borrow().clone() else {
                 return;
             };
-            if text.starts_with('/') {
+            if text.starts_with('/') && images.is_empty() {
                 handle_slash_command(cx, &text, &layout, &bridge, &dispatch);
                 return;
             }
             if layout.is_running() {
-                // Live Vibe Steering: send immediately into active agent run!
-                if bridge.steer_active_run(text.clone()) {
+                if bridge.steer_active_run(text) {
                     layout.composer.set_status_notice("steering queued");
                 }
             } else {
-                bridge.send(UiCommand::SubmitPrompt(text));
+                bridge.send(UiCommand::SubmitPrompt {
+                    prompt: text,
+                    images,
+                });
             }
         }
     };
@@ -160,6 +199,16 @@ pub fn mount_tui(
                     bridge.abort_active_run();
                     bridge.send(UiCommand::ResumeSession(id));
                 }
+                ModalResult::RestoreCheckpoint {
+                    run_count,
+                    restore_workspace,
+                } => {
+                    bridge.abort_active_run();
+                    bridge.send(UiCommand::RestoreCheckpoint {
+                        run_count,
+                        restore_workspace,
+                    });
+                }
             }
             if let Some(layout) = layout_slot.borrow().as_ref() {
                 if !layout.modal.is_open() {
@@ -169,7 +218,20 @@ pub fn mount_tui(
         }
     };
 
-    let layout = WorkspaceLayout::mount(app, &theme, config, on_submit, on_modal_result);
+    // Live BM25 search trigger when typing inside the Session Picker modal.
+    let bridge_search = bridge.clone();
+    let on_session_search = move |query: String| {
+        bridge_search.send(UiCommand::SearchSessions(query));
+    };
+
+    let layout = WorkspaceLayout::mount(
+        app,
+        &theme,
+        config,
+        on_submit,
+        on_modal_result,
+        on_session_search,
+    );
     *layout_slot.borrow_mut() = Some(layout.clone());
 
     // Drain coalesced worker events onto the UI thread.
@@ -181,19 +243,31 @@ pub fn mount_tui(
         }
     });
 
-    // Layered OpenCode keymap (<leader> Ctrl+X, Ctrl+P palette, Ctrl+B sidebar).
+    // Layered OpenCode keymap (<leader> Ctrl+X, Ctrl+P palette, Ctrl+B sidebar, Ctrl+V paste).
     let composer_for_leader = layout.composer.clone();
     let keymap = Rc::new(AppKeymap::new(app, move |active| {
         composer_for_leader.set_leader_active(active);
     }));
 
-    // Capture-phase key routing: Modal -> Permission/Question Dock -> Keymap -> Tab Mode / Esc Abort.
+    // Capture-phase key routing:
+    // 1. Modal -> 2. Dock -> 3. @file Mention Popup -> 4. Keymap -> 5. Tab Mode / Esc Abort.
     let layout_keys = layout.clone();
     let bridge_keys = bridge.clone();
     let keymap_keys = keymap.clone();
     let dispatch_keys = dispatch_action.clone();
     app.on_key_capture(move |cx, key| {
-        // 1. Modal overlay takes priority.
+        // 0. Terminal drawer toggle shortcut works even while the embedded PTY has focus.
+        if key.matches("ctrl+`") || key.matches("alt+t") {
+            layout_keys.terminal_drawer.toggle();
+            cx.stop_propagation();
+            cx.prevent_default();
+            return;
+        }
+        // When the embedded PTY terminal is focused, let all other keys go directly to the shell.
+        if layout_keys.terminal_drawer.is_open() && layout_keys.terminal_drawer.is_terminal_focused() {
+            return;
+        }
+
         if layout_keys.modal.is_open() {
             if layout_keys.modal.handle_key_capture(cx, key) {
                 cx.stop_propagation();
@@ -205,7 +279,6 @@ pub fn mount_tui(
             return;
         }
 
-        // 2. Permission / AskQuestion dock takes priority over composer.
         if layout_keys.dock.is_active() {
             if layout_keys.dock.handle_key_capture(key) {
                 cx.stop_propagation();
@@ -217,7 +290,14 @@ pub fn mount_tui(
             return;
         }
 
-        // 3. OpenCode layered keymap (Ctrl+P, Ctrl+B, <leader> Ctrl+X chords).
+        if layout_keys.composer.is_mention_popup_open() {
+            if layout_keys.composer.handle_mention_key(key) {
+                cx.stop_propagation();
+                cx.prevent_default();
+                return;
+            }
+        }
+
         let (handled, actions) = keymap_keys.handle_key(key);
         if handled {
             for action in actions {
@@ -228,7 +308,6 @@ pub fn mount_tui(
             return;
         }
 
-        // 4. Tab / Shift+Tab switches OpenCode mode (VIBE / PLAN / SAFE / AUTO).
         if key.matches("tab") {
             dispatch_keys(cx, UiAction::CycleMode);
             cx.stop_propagation();
@@ -242,7 +321,6 @@ pub fn mount_tui(
             return;
         }
 
-        // 5. Esc interrupts active agent run immediately.
         if key.matches("escape") && layout_keys.is_running() {
             bridge_keys.abort_active_run();
             layout_keys.composer.set_status_notice("interrupting…");
@@ -252,10 +330,47 @@ pub fn mount_tui(
     });
 
     if let Some(prompt) = initial_prompt {
-        bridge.send(UiCommand::SubmitPrompt(prompt));
+        bridge.send(UiCommand::SubmitPrompt {
+            prompt,
+            images: Vec::new(),
+        });
     }
 
     MountedTui { layout, bridge }
+}
+
+fn trigger_clipboard_paste(app: &App, layout: WorkspaceLayout) {
+    app.read_clipboard_as(
+        &["image/png", "image/jpeg", "image/webp", "image/gif", "text/plain"],
+        move |_cx, outcome| match outcome {
+            ClipboardOutcome::Read { mime_type, data } => {
+                if mime_type.starts_with("image/") {
+                    match layout.composer.attach_image_bytes(&mime_type, &data) {
+                        Ok(_) => {}
+                        Err(err) => layout
+                            .composer
+                            .set_status_notice(&format!("image paste failed: {err}")),
+                    }
+                } else if let Ok(text) = String::from_utf8(data) {
+                    if !text.is_empty() {
+                        layout.composer.input.insert(&text);
+                    }
+                }
+            }
+            ClipboardOutcome::Empty => {
+                layout.composer.set_status_notice("clipboard empty");
+            }
+            ClipboardOutcome::Unsupported => {
+                layout
+                    .composer
+                    .set_status_notice("clipboard unavailable (use /attach <image>)");
+            }
+            ClipboardOutcome::LimitExceeded => {
+                layout.composer.set_status_notice("clipboard item too large");
+            }
+            _ => {}
+        },
+    );
 }
 
 fn handle_slash_command(
@@ -277,6 +392,51 @@ fn handle_slash_command(
             } else {
                 bridge.abort_active_run();
                 bridge.send(UiCommand::ResumeSession(arg.to_string()));
+            }
+        }
+        "/search" => {
+            if arg.is_empty() {
+                dispatch(cx, UiAction::OpenSessions);
+            } else {
+                bridge.send(UiCommand::SearchSessions(arg.to_string()));
+            }
+        }
+        "/rewind" | "/undo" => {
+            if let Ok(turn) = arg.parse::<usize>() {
+                bridge.abort_active_run();
+                bridge.send(UiCommand::RestoreCheckpoint {
+                    run_count: turn,
+                    restore_workspace: true,
+                });
+            } else {
+                dispatch(cx, UiAction::OpenRewind);
+            }
+        }
+        "/fork" => {
+            bridge.abort_active_run();
+            bridge.send(UiCommand::ForkSession {
+                target_id: (!arg.is_empty()).then(|| arg.to_string()),
+                before_run_count: None,
+            });
+        }
+        "/compact" => dispatch(cx, UiAction::CompactSession),
+        "/paste" => dispatch(cx, UiAction::PasteClipboard),
+        "/copy" => dispatch(cx, UiAction::CopyLastResponse),
+        "/term" | "/terminal" => dispatch(cx, UiAction::ToggleTerminal),
+        "/attach" => {
+            if arg.is_empty() {
+                layout
+                    .timeline
+                    .add_notice("Usage: /attach <path/to/image.png>", false);
+            } else {
+                match layout.composer.attach_image_file(Path::new(arg)) {
+                    Ok(img) => layout
+                        .composer
+                        .set_status_notice(&format!("attached {}", img.short_chip())),
+                    Err(err) => layout
+                        .timeline
+                        .add_notice(&format!("Failed to attach image: {err}"), true),
+                }
             }
         }
         "/model" | "/models" => {
@@ -307,7 +467,7 @@ fn handle_slash_command(
         "/think" | "/thinking" => dispatch(cx, UiAction::ToggleThinking),
         "/help" => {
             layout.timeline.add_notice(
-                "Commands: /mode [vibe|plan|safe|auto], /model [id], /sessions, /new, /sidebar, /thinking, /quit • Keys: Tab (mode), Ctrl+P (palette), Ctrl+X (leader), Esc (stop)",
+                "Commands: /mode, /model, /rewind, /fork [name], /search <q>, /compact, /term, /copy, /paste, /attach <img.png>, /sessions, /new, /sidebar, /quit",
                 false,
             );
         }

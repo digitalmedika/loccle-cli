@@ -13,6 +13,12 @@ pub enum UiAction {
     NewSession,
     OpenSessions,
     OpenModels,
+    OpenRewind,
+    ForkSession,
+    CompactSession,
+    PasteClipboard,
+    CopyLastResponse,
+    ToggleTerminal,
     ToggleSidebar,
     ToggleThinking,
     Quit,
@@ -37,6 +43,27 @@ pub fn palette_commands() -> Vec<PaletteCommand> {
             action: UiAction::CycleMode,
         },
         PaletteCommand {
+            id: "session.rewind",
+            title: "Rewind to Git checkpoint (undo turn & files)",
+            category: "Checkpoint",
+            shortcut: "Ctrl+X U / /rewind",
+            action: UiAction::OpenRewind,
+        },
+        PaletteCommand {
+            id: "session.fork",
+            title: "Fork current session into new branch",
+            category: "Session",
+            shortcut: "Ctrl+X F / /fork",
+            action: UiAction::ForkSession,
+        },
+        PaletteCommand {
+            id: "session.compact",
+            title: "Compact conversation context now",
+            category: "Context",
+            shortcut: "Ctrl+X C / /compact",
+            action: UiAction::CompactSession,
+        },
+        PaletteCommand {
             id: "session.new",
             title: "New session",
             category: "Session",
@@ -45,9 +72,9 @@ pub fn palette_commands() -> Vec<PaletteCommand> {
         },
         PaletteCommand {
             id: "session.list",
-            title: "Switch / resume session",
+            title: "Switch / search sessions (BM25 full-text)",
             category: "Session",
-            shortcut: "Ctrl+X L",
+            shortcut: "Ctrl+X L / /search",
             action: UiAction::OpenSessions,
         },
         PaletteCommand {
@@ -56,6 +83,27 @@ pub fn palette_commands() -> Vec<PaletteCommand> {
             category: "Model",
             shortcut: "Ctrl+X M",
             action: UiAction::OpenModels,
+        },
+        PaletteCommand {
+            id: "input.paste",
+            title: "Paste image or text from clipboard",
+            category: "Input",
+            shortcut: "Ctrl+V / /paste",
+            action: UiAction::PasteClipboard,
+        },
+        PaletteCommand {
+            id: "output.copy",
+            title: "Copy last assistant response (OSC 52)",
+            category: "Output",
+            shortcut: "Ctrl+X Y / /copy",
+            action: UiAction::CopyLastResponse,
+        },
+        PaletteCommand {
+            id: "view.terminal",
+            title: "Toggle embedded PTY terminal drawer",
+            category: "Terminal",
+            shortcut: "Alt+T / Ctrl+` / /term",
+            action: UiAction::ToggleTerminal,
         },
         PaletteCommand {
             id: "view.sidebar",
@@ -82,7 +130,7 @@ pub fn palette_commands() -> Vec<PaletteCommand> {
 }
 
 /// OpenCode-style layered keymap with a 2-second timed `<leader>` (`Ctrl+X`),
-/// `Ctrl+P` Command Palette, and `Esc`/`Backspace` sequence editing.
+/// `Ctrl+P` Command Palette, `Ctrl+V` multimodal clipboard paste, and sequence editing.
 pub struct AppKeymap {
     pub keymap: Keymap<u32>,
     _leader: Rc<addons::TimedLeader<u32>>,
@@ -114,15 +162,27 @@ impl AppKeymap {
             .command(Command::new("mode.cycle_back", push(UiAction::CycleModeBack)).title("Previous Mode"))
             .command(Command::new("session.new", push(UiAction::NewSession)).title("New Session"))
             .command(Command::new("session.list", push(UiAction::OpenSessions)).title("Switch Session"))
+            .command(Command::new("session.rewind", push(UiAction::OpenRewind)).title("Rewind Checkpoint"))
+            .command(Command::new("session.fork", push(UiAction::ForkSession)).title("Fork Session"))
+            .command(Command::new("session.compact", push(UiAction::CompactSession)).title("Compact Context"))
             .command(Command::new("model.select", push(UiAction::OpenModels)).title("Select Model"))
+            .command(Command::new("input.paste", push(UiAction::PasteClipboard)).title("Paste Clipboard"))
+            .command(Command::new("output.copy", push(UiAction::CopyLastResponse)).title("Copy Last Response"))
+            .command(Command::new("view.terminal", push(UiAction::ToggleTerminal)).title("Toggle Terminal"))
             .command(Command::new("view.sidebar", push(UiAction::ToggleSidebar)).title("Toggle Sidebar"))
             .command(Command::new("view.thinking", push(UiAction::ToggleThinking)).title("Toggle Thinking"))
             .command(Command::new("app.quit", push(UiAction::Quit)).title("Quit"))
             .binding(Binding::new("ctrl+p").cmd("palette.open"))
             .binding(Binding::new("ctrl+b").cmd("view.sidebar"))
+            .binding(Binding::new("ctrl+v").cmd("input.paste"))
+            .binding(Binding::new("alt+t").cmd("view.terminal"))
             .binding(Binding::new("<leader>n").cmd("session.new"))
             .binding(Binding::new("<leader>l").cmd("session.list"))
             .binding(Binding::new("<leader>m").cmd("model.select"))
+            .binding(Binding::new("<leader>u").cmd("session.rewind"))
+            .binding(Binding::new("<leader>f").cmd("session.fork"))
+            .binding(Binding::new("<leader>c").cmd("session.compact"))
+            .binding(Binding::new("<leader>y").cmd("output.copy"))
             .binding(Binding::new("<leader>b").cmd("view.sidebar"))
             .binding(Binding::new("<leader>t").cmd("view.thinking"))
             .binding(Binding::new("<leader>q").cmd("app.quit"));
@@ -150,7 +210,6 @@ impl AppKeymap {
         }
     }
 
-    /// Feed a key event into the keymap and drain any triggered `UiAction`s.
     pub fn handle_key(&self, key: &KeyEvent) -> (bool, Vec<UiAction>) {
         let result = self.keymap.handle_key(key);
         let actions = self.pending_actions.borrow_mut().drain(..).collect();
