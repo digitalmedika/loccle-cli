@@ -1,6 +1,6 @@
 [package]
 name = "loccle-cli"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "OpenCode-style Rust Vibe Coding CLI built with OpenTUI and Loccle SDK"
 
