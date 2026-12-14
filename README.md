@@ -33,7 +33,7 @@ Built on:
 
 ## Installation
 
-Install the [latest release](https://github.com/digitalmedika/loccle-cli/releases/latest) on Linux x86_64 with glibc 2.35 or newer. Rust is not required.
+Install the [latest release](https://github.com/digitalmedika/loccle-cli/releases/latest) on Linux `x86_64` (glibc 2.35 or newer) or macOS (`arm64` / `x86_64`, macOS 13 or newer). Rust is not required.
 
 ```bash
 curl -fsSL https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.sh | bash

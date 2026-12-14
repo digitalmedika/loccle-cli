@@ -7,7 +7,9 @@ REPO=https://github.com/digitalmedika/loccle-cli
 main() (
   case "$(uname -s):$(uname -m)" in
     Linux:x86_64) asset=loccle-linux-x86_64 ;;
-    *) printf 'This platform is not supported by the Loccle installer.\n' >&2; exit 1 ;;
+    Darwin:arm64) asset=loccle-darwin-arm64 ;;
+    Darwin:x86_64) asset=loccle-darwin-x86_64 ;;
+    *) printf 'This platform (%s %s) is not supported by the Loccle installer.\n' "$(uname -s)" "$(uname -m)" >&2; exit 1 ;;
   esac
 
   base="$REPO/releases/download/$TAG"
@@ -17,7 +19,14 @@ main() (
 
   curl -fsSL "$base/$asset" -o "$tmp/$asset"
   curl -fsSL "$base/$asset.sha256" -o "$tmp/$asset.sha256"
-  (cd "$tmp" && sha256sum --strict -c "$asset.sha256")
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$tmp" && sha256sum --strict -c "$asset.sha256")
+  elif command -v shasum >/dev/null 2>&1; then
+    (cd "$tmp" && shasum -a 256 -c "$asset.sha256")
+  else
+    printf 'Error: neither sha256sum nor shasum is available to verify the download.\n' >&2
+    exit 1
+  fi
 
   mkdir -p -- "$dest"
   install -m 0755 -- "$tmp/$asset" "$dest/loccle"
