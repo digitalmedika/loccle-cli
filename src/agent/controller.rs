@@ -6,9 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use loccle::core::{
     AskQuestionAnswer, CheckpointKind, CheckpointOptions, ForkSessionInput, ManagedSession,
     SessionManifestStore, SessionSearchInput, SessionStore, SqliteSessionPersistence,
-    apply_patch_tool, ask_question_tool, auto_basic_compaction, basic_compaction, checkpoint_hooks,
-    editor_tool, fetch_web_content_tool, persisted_compaction, read_files_tool, run_commands_tool,
-    search_codebase_tool, skills_tool_for_workspace,
+    apply_patch_tool_with_options, ask_question_tool, auto_basic_compaction, basic_compaction,
+    checkpoint_hooks, editor_tool_with_options, fetch_web_content_tool, persisted_compaction,
+    read_files_tool_with_options, run_commands_tool, search_codebase_tool,
+    skills_tool_for_workspace,
 };
 use loccle::{
     AbortHandle, Agent, AgentConfig, AgentMessage, AgentMessagePart, AgentMessageRole, AgentModel,
@@ -24,7 +25,9 @@ use crate::agent::bridge::{
     WorkerBridge,
 };
 use crate::agent::context::{ImageAttachment, expand_prompt_context};
-use crate::agent::diff_preview::{extract_run_commands, preview_tool_diffs, summarize_tool_call};
+use crate::agent::diff_preview::{
+    edit_targets_outside_cwd, extract_run_commands, preview_tool_diffs, summarize_tool_call,
+};
 use crate::agent::plugin::{SharedPolicyState, build_tui_bridge_plugin, command_prefix};
 use crate::config::{AppConfig, EditToolKind};
 use crate::workspace::git_info::GitInfo;
@@ -609,9 +612,10 @@ impl SessionController {
         let cwd = self.config.cwd.clone();
 
         // 1. Register host tools (`apply_patch` default, or `editor` if configured).
+        let fs_opts = self.config.fs_tool_options();
         let edit_tool: Arc<dyn AgentTool> = match self.config.edit_tool {
-            EditToolKind::ApplyPatch => apply_patch_tool().arced(),
-            EditToolKind::Editor => editor_tool().arced(),
+            EditToolKind::ApplyPatch => apply_patch_tool_with_options(fs_opts.clone()).arced(),
+            EditToolKind::Editor => editor_tool_with_options(fs_opts.clone()).arced(),
         };
 
         let coalescer_for_ask = self.coalescer.clone();
@@ -634,7 +638,7 @@ impl SessionController {
         .arced();
 
         let tools: Vec<Arc<dyn AgentTool>> = vec![
-            read_files_tool().arced(),
+            read_files_tool_with_options(fs_opts).arced(),
             search_codebase_tool().arced(),
             edit_tool,
             run_commands_tool().arced(),
@@ -658,12 +662,19 @@ impl SessionController {
                 } else {
                     Vec::new()
                 };
-                let summary = summarize_tool_call(&req.tool_name, &req.input, &diffs);
+                let outside_edit = matches!(req.tool_name.as_str(), "apply_patch" | "editor")
+                    && edit_targets_outside_cwd(&req.tool_name, &req.input, &cwd);
+                let mut summary = summarize_tool_call(&req.tool_name, &req.input, &diffs);
+                if outside_edit {
+                    summary.push_str(" (outside cwd)");
+                }
                 let allow_key = if req.tool_name == "run_commands" {
                     commands
                         .first()
                         .map(|c| format!("cmd:{}", command_prefix(c)))
                         .unwrap_or_else(|| "run_commands".to_string())
+                } else if outside_edit {
+                    format!("{}:outside_cwd", req.tool_name)
                 } else {
                     req.tool_name.clone()
                 };

@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 use similar::TextDiff;
@@ -38,6 +38,92 @@ pub struct ModifiedFileStat {
     pub action_tag: String,
     pub added: usize,
     pub removed: usize,
+}
+
+/// Extract target file paths referenced by `apply_patch` or `editor` tool inputs.
+pub fn extract_edit_paths(tool_name: &str, input: &Value) -> Vec<String> {
+    match tool_name {
+        "apply_patch" => {
+            let Some(patch) = extract_patch_text(input) else {
+                return Vec::new();
+            };
+            let mut paths = Vec::new();
+            for raw_line in patch.lines() {
+                let line = raw_line.trim_end_matches('\r');
+                for prefix in [
+                    "*** Add File: ",
+                    "*** Delete File: ",
+                    "*** Update File: ",
+                    "*** Move to: ",
+                ] {
+                    if let Some(p) = line.strip_prefix(prefix) {
+                        let trimmed = p.trim();
+                        if !trimmed.is_empty() {
+                            paths.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+            paths
+        }
+        "editor" => input
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| vec![p.to_string()])
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// Returns `true` when `path` resolves outside `cwd` (either an absolute path outside `cwd`
+/// or a relative path escaping `cwd` via `..`).
+pub fn is_path_outside_cwd(path: &str, cwd: &Path) -> bool {
+    let raw = Path::new(path);
+    let canon_cwd = fs::canonicalize(cwd)
+        .or_else(|_| std::path::absolute(cwd))
+        .unwrap_or_else(|_| cwd.to_path_buf());
+    let orig_cwd = std::path::absolute(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let norm_canon_cwd = normalize_lexical(&canon_cwd);
+    let norm_orig_cwd = normalize_lexical(&orig_cwd);
+
+    let candidate = if raw.is_absolute() {
+        normalize_lexical(raw)
+    } else {
+        normalize_lexical(&norm_canon_cwd.join(raw))
+    };
+
+    !(candidate.starts_with(&norm_canon_cwd) || candidate.starts_with(&norm_orig_cwd))
+}
+
+/// Returns `true` when any path targeted by an `apply_patch` or `editor` call resolves outside `cwd`.
+pub fn edit_targets_outside_cwd(tool_name: &str, input: &Value, cwd: &Path) -> bool {
+    extract_edit_paths(tool_name, input)
+        .iter()
+        .any(|p| is_path_outside_cwd(p, cwd))
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(comp.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                }
+            }
+            Component::Normal(name) => out.push(name),
+        }
+    }
+    out
+}
+
+fn diff_header_path(prefix: &str, path: &str) -> String {
+    format!("{prefix}/{}", path.trim_start_matches('/'))
 }
 
 /// Extract unified diffs with line stats from `apply_patch` or `editor` tool inputs.
@@ -265,7 +351,8 @@ pub fn parse_apply_patch_preview(patch: &str, cwd: &Path) -> Vec<FileDiffPreview
                 format!("{}\n", body_lines.join("\n"))
             };
             let added = body_lines.len();
-            let unified_diff = build_unified_diff("/dev/null", &format!("b/{path}"), "", &new_text);
+            let unified_diff =
+                build_unified_diff("/dev/null", &diff_header_path("b", &path), "", &new_text);
             previews.push(FileDiffPreview {
                 path,
                 action: FileDiffAction::Add,
@@ -281,7 +368,8 @@ pub fn parse_apply_patch_preview(patch: &str, cwd: &Path) -> Vec<FileDiffPreview
             i += 1;
             let old_text = fs::read_to_string(cwd.join(&path)).unwrap_or_default();
             let removed = old_text.lines().count();
-            let unified_diff = build_unified_diff(&format!("a/{path}"), "/dev/null", &old_text, "");
+            let unified_diff =
+                build_unified_diff(&diff_header_path("a", &path), "/dev/null", &old_text, "");
             previews.push(FileDiffPreview {
                 path,
                 action: FileDiffAction::Delete,
@@ -366,7 +454,10 @@ fn synthesize_update_diff(
             let unified = diff
                 .unified_diff()
                 .context_radius(3)
-                .header(&format!("a/{from_path}"), &format!("b/{to_path}"))
+                .header(
+                    &diff_header_path("a", from_path),
+                    &diff_header_path("b", to_path),
+                )
                 .to_string();
             if !unified.trim().is_empty() {
                 return (unified, added, removed);
@@ -377,7 +468,11 @@ fn synthesize_update_diff(
     // Fallback: synthesize standard unified diff directly from the raw patch hunks.
     let mut added = 0usize;
     let mut removed = 0usize;
-    let mut out = format!("--- a/{from_path}\n+++ b/{to_path}\n");
+    let mut out = format!(
+        "--- {}\n+++ {}\n",
+        diff_header_path("a", from_path),
+        diff_header_path("b", to_path)
+    );
     let mut current_hunk: Vec<String> = Vec::new();
     let mut old_count = 0usize;
     let mut new_count = 0usize;
@@ -520,7 +615,8 @@ fn parse_editor_preview(input: &Value, cwd: &Path) -> Option<FileDiffPreview> {
 
     let full_path = cwd.join(&path);
     if insert_line.is_none() && !full_path.exists() {
-        let unified_diff = build_unified_diff("/dev/null", &format!("b/{path}"), "", new_text);
+        let unified_diff =
+            build_unified_diff("/dev/null", &diff_header_path("b", &path), "", new_text);
         let added = new_text.lines().count();
         return Some(FileDiffPreview {
             path,
@@ -556,7 +652,10 @@ fn parse_editor_preview(input: &Value, cwd: &Path) -> Option<FileDiffPreview> {
     let unified_diff = diff
         .unified_diff()
         .context_radius(3)
-        .header(&format!("a/{path}"), &format!("b/{path}"))
+        .header(
+            &diff_header_path("a", &path),
+            &diff_header_path("b", &path),
+        )
         .to_string();
 
     Some(FileDiffPreview {
@@ -633,5 +732,32 @@ mod tests {
             extract_run_commands(&json!({"command": "git", "args": ["status", "-s"]})),
             vec!["git status -s"]
         );
+    }
+
+    #[test]
+    fn detects_outside_cwd_edit_targets_and_normalizes_diff_headers() {
+        let parent = tempfile::tempdir().unwrap();
+        let workspace = parent.path().join("ws");
+        let external = parent.path().join("ext");
+        fs::create_dir_all(&workspace).unwrap();
+        fs::create_dir_all(&external).unwrap();
+        let ext_file = external.join("guide.md");
+        fs::write(&ext_file, "old line\n").unwrap();
+
+        assert!(!is_path_outside_cwd("src/main.rs", &workspace));
+        assert!(is_path_outside_cwd("../ext/guide.md", &workspace));
+        assert!(is_path_outside_cwd(ext_file.to_str().unwrap(), &workspace));
+
+        let patch = format!(
+            "*** Begin Patch\n*** Update File: {}\n@@\n-old line\n+new line\n*** End Patch",
+            ext_file.display()
+        );
+        let input = json!({ "input": patch });
+        assert!(edit_targets_outside_cwd("apply_patch", &input, &workspace));
+
+        let diffs = preview_tool_diffs("apply_patch", &input, &workspace);
+        assert_eq!(diffs.len(), 1);
+        assert!(!diffs[0].unified_diff.contains("a//"));
+        assert!(!diffs[0].unified_diff.contains("b//"));
     }
 }

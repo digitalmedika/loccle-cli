@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use loccle::core::FsToolOptions;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -86,6 +87,7 @@ pub struct FileConfig {
     pub data_dir: Option<PathBuf>,
     pub system_prompt: Option<String>,
     pub supports_images: Option<bool>,
+    pub allow_outside_cwd: Option<bool>,
     #[serde(default)]
     pub models: Vec<ModelPreset>,
 }
@@ -107,6 +109,7 @@ pub struct AppConfig {
     pub custom_system_prompt: Option<String>,
     pub project_instructions: Option<String>,
     pub supports_images: bool,
+    pub allow_outside_cwd: bool,
     pub model_presets: Vec<ModelPreset>,
 }
 
@@ -149,6 +152,8 @@ impl AppConfig {
         let env_mode = env_non_empty("LOCCLE_MODE").and_then(|v| VibeMode::parse(&v));
         let env_edit_tool = env_non_empty("LOCCLE_EDIT_TOOL").and_then(|v| EditToolKind::parse(&v));
         let env_data_dir = env_non_empty("LOCCLE_DATA_DIR").map(PathBuf::from);
+        let env_allow_outside_cwd =
+            env_non_empty("LOCCLE_ALLOW_OUTSIDE_CWD").and_then(|v| parse_env_bool(&v));
 
         // 4. Final resolution: CLI > Env > Project TOML > Global TOML > Defaults
         let provider_id = cli
@@ -232,6 +237,14 @@ impl AppConfig {
             );
         }
 
+        let allow_outside_cwd = if cli.restrict_to_cwd {
+            false
+        } else {
+            env_allow_outside_cwd
+                .or(merged.allow_outside_cwd)
+                .unwrap_or(true)
+        };
+
         Ok(Self {
             provider_id,
             model_id,
@@ -247,8 +260,17 @@ impl AppConfig {
             custom_system_prompt: merged.system_prompt,
             project_instructions,
             supports_images: merged.supports_images.unwrap_or(false),
+            allow_outside_cwd,
             model_presets,
         })
+    }
+
+    pub fn fs_tool_options(&self) -> FsToolOptions {
+        if self.allow_outside_cwd {
+            FsToolOptions::unrestricted()
+        } else {
+            FsToolOptions::workspace_only()
+        }
     }
 
     pub fn sessions_dir(&self) -> PathBuf {
@@ -270,6 +292,14 @@ impl AppConfig {
         let mut env_lines = vec![
             format!("Workspace CWD: {}", self.cwd.display()),
             format!("Default edit tool: {}", self.edit_tool.tool_name()),
+            if self.allow_outside_cwd {
+                format!(
+                    "File access: unrestricted (you may read and edit files outside Workspace CWD using absolute or relative paths with read_files and {})",
+                    self.edit_tool.tool_name()
+                )
+            } else {
+                "File access: restricted to Workspace CWD".to_string()
+            },
         ];
         if git.is_repo {
             env_lines.push(format!(
@@ -323,6 +353,9 @@ impl FileConfig {
         if other.supports_images.is_some() {
             self.supports_images = other.supports_images;
         }
+        if other.allow_outside_cwd.is_some() {
+            self.allow_outside_cwd = other.allow_outside_cwd;
+        }
         if !other.models.is_empty() {
             self.models.extend(other.models);
         }
@@ -345,6 +378,14 @@ fn env_non_empty(key: &str) -> Option<String> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+fn parse_env_bool(value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
 }
 
 fn global_config_path() -> Option<PathBuf> {
@@ -509,5 +550,32 @@ api_key = "file-test-key"
         assert_eq!(cfg.model_id, "gpt-4.1");
         assert_eq!(cfg.base_url, "https://cli.example/v1");
         assert_eq!(cfg.api_key.as_deref(), Some("cli-test-key"));
+        assert!(cfg.allow_outside_cwd);
+    }
+
+    #[test]
+    fn allow_outside_cwd_defaults_true_and_can_be_restricted() {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd_str = dir.path().display().to_string();
+
+        // Default: unrestricted
+        let cli = Cli::parse_from(["loccle", "--cwd", &cwd_str]);
+        let cfg = AppConfig::load(&cli).unwrap();
+        assert!(cfg.allow_outside_cwd);
+        assert_eq!(cfg.fs_tool_options(), FsToolOptions::unrestricted());
+
+        // CLI flag `--restrict-to-cwd` overrides default
+        let cli_restricted = Cli::parse_from(["loccle", "--cwd", &cwd_str, "--restrict-to-cwd"]);
+        let cfg_restricted = AppConfig::load(&cli_restricted).unwrap();
+        assert!(!cfg_restricted.allow_outside_cwd);
+        assert_eq!(
+            cfg_restricted.fs_tool_options(),
+            FsToolOptions::workspace_only()
+        );
+
+        // Project TOML `allow_outside_cwd = false`
+        fs::write(dir.path().join(".loccle.toml"), "allow_outside_cwd = false\n").unwrap();
+        let cfg_toml = AppConfig::load(&cli).unwrap();
+        assert!(!cfg_toml.allow_outside_cwd);
     }
 }

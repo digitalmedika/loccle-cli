@@ -3,8 +3,9 @@ use std::io::{self, Write};
 use std::sync::Arc;
 
 use loccle::core::{
-    apply_patch_tool, editor_tool, fetch_web_content_tool, read_files_tool, run_commands_tool,
-    search_codebase_tool, skills_tool_for_workspace, submit_and_exit_tool,
+    apply_patch_tool_with_options, editor_tool_with_options, fetch_web_content_tool,
+    read_files_tool_with_options, run_commands_tool, search_codebase_tool,
+    skills_tool_for_workspace, submit_and_exit_tool,
 };
 use loccle::{
     Agent, AgentConfig, AgentEvent, AgentRunStatus, AgentTool, CompletionPolicy, ToolPolicy,
@@ -24,13 +25,14 @@ pub async fn run_headless(config: &AppConfig, prompt: &str) -> Result<i32, Box<d
         VibeMode::Auto
     };
 
+    let fs_opts = config.fs_tool_options();
     let edit_tool: Arc<dyn AgentTool> = match config.edit_tool {
-        EditToolKind::ApplyPatch => apply_patch_tool().arced(),
-        EditToolKind::Editor => editor_tool().arced(),
+        EditToolKind::ApplyPatch => apply_patch_tool_with_options(fs_opts.clone()).arced(),
+        EditToolKind::Editor => editor_tool_with_options(fs_opts.clone()).arced(),
     };
 
     let mut tools: Vec<Arc<dyn AgentTool>> = vec![
-        read_files_tool().arced(),
+        read_files_tool_with_options(fs_opts).arced(),
         search_codebase_tool().arced(),
         fetch_web_content_tool().arced(),
         skills_tool_for_workspace(&config.cwd).arced(),

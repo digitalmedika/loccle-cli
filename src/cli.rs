@@ -56,6 +56,10 @@ pub struct Cli {
     #[arg(short = 'C', long, global = true)]
     pub cwd: Option<PathBuf>,
 
+    /// Restrict read_files, apply_patch, and editor strictly to the workspace CWD
+    #[arg(long = "restrict-to-cwd", global = true)]
+    pub restrict_to_cwd: bool,
+
     /// Context window token budget for display/compaction
     #[arg(long, global = true)]
     pub context_window: Option<u64>,

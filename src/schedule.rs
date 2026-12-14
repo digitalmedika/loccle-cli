@@ -6,9 +6,9 @@ use loccle::core::{
     AutomationOptions, AutomationRunRequest, AutomationRunStatus, CronRunRecord, CronSpecMode,
     CronSpecModelSelection, ListRunsOptions, ListSchedulesOptions, LoccleCore, LoccleCoreOptions,
     ScheduleCreateInput, ScheduleRecord, ScheduleService, ScheduleUpdateInput, SessionStore,
-    SqliteCronStore, SqliteSessionPersistence, apply_patch_tool, editor_tool,
-    fetch_web_content_tool, read_files_tool, run_commands_tool, search_codebase_tool,
-    skills_tool_for_workspace, submit_and_exit_tool,
+    SqliteCronStore, SqliteSessionPersistence, apply_patch_tool_with_options,
+    editor_tool_with_options, fetch_web_content_tool, read_files_tool_with_options,
+    run_commands_tool, search_codebase_tool, skills_tool_for_workspace, submit_and_exit_tool,
 };
 use loccle::{AgentConfig, AgentTool, CompletionPolicy, ToolPolicy};
 use serde_json::{Map, Value, json};
@@ -82,13 +82,14 @@ fn build_headless_agent_config(
         CronSpecMode::Act | CronSpecMode::Yolo => VibeMode::Auto,
     };
 
+    let fs_opts = config.fs_tool_options();
     let edit_tool: Arc<dyn AgentTool> = match config.edit_tool {
-        EditToolKind::ApplyPatch => apply_patch_tool().arced(),
-        EditToolKind::Editor => editor_tool().arced(),
+        EditToolKind::ApplyPatch => apply_patch_tool_with_options(fs_opts.clone()).arced(),
+        EditToolKind::Editor => editor_tool_with_options(fs_opts.clone()).arced(),
     };
 
     let mut tools: Vec<Arc<dyn AgentTool>> = vec![
-        read_files_tool().arced(),
+        read_files_tool_with_options(fs_opts).arced(),
         search_codebase_tool().arced(),
         fetch_web_content_tool().arced(),
         skills_tool_for_workspace(workspace).arced(),
