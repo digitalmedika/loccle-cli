@@ -84,6 +84,235 @@ pub enum Command {
         #[arg(required = true)]
         prompt: Vec<String>,
     },
+    /// Create, manage, and run scheduled automation tasks
+    Schedule(ScheduleArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct ScheduleArgs {
+    /// Override directory storing cron specs, reports, and cron.db
+    #[arg(long = "cron-dir", global = true, env = "LOCCLE_CRON_DIR")]
+    pub cron_dir: Option<PathBuf>,
+
+    /// Output results as JSON
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    #[command(subcommand)]
+    pub action: ScheduleCommand,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CliScheduleMode {
+    Act,
+    Plan,
+    Yolo,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ScheduleCommand {
+    /// Create a new recurring or one-time schedule
+    Create {
+        /// Human-readable schedule name
+        name: String,
+
+        /// 5-field cron expression (e.g. "0 9 * * MON-FRI", "0 */6 * * *")
+        #[arg(long, conflicts_with = "run_at")]
+        cron: Option<String>,
+
+        /// RFC3339 timestamp for a one-time schedule (e.g. "2026-12-25T09:00:00+07:00")
+        #[arg(long = "run-at", conflicts_with = "cron")]
+        run_at: Option<String>,
+
+        /// Prompt describing the task to run
+        #[arg(long)]
+        prompt: String,
+
+        /// Workspace root path (defaults to current working directory)
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+
+        /// Optional IANA timezone for recurring schedules (e.g. "Asia/Jakarta", "UTC")
+        #[arg(long)]
+        timezone: Option<String>,
+
+        /// Execution mode: act, plan, or yolo (defaults to yolo, or plan if global --mode plan)
+        #[arg(long = "schedule-mode", alias = "exec-mode", value_enum)]
+        schedule_mode: Option<CliScheduleMode>,
+
+        /// System prompt override
+        #[arg(long = "system-prompt")]
+        system_prompt: Option<String>,
+
+        /// Timeout in seconds
+        #[arg(long)]
+        timeout: Option<u64>,
+
+        /// Max parallel executions for this schedule (default: 1)
+        #[arg(long = "max-parallel", default_value_t = 1)]
+        max_parallel: u32,
+
+        /// Comma-separated tags (e.g. "daily,pr")
+        #[arg(long)]
+        tags: Option<String>,
+
+        /// Create the schedule in a paused/disabled state
+        #[arg(long)]
+        disabled: bool,
+
+        /// Arbitrary JSON object metadata
+        #[arg(long = "metadata-json")]
+        metadata_json: Option<String>,
+    },
+    /// List configured schedules
+    List {
+        /// Show only enabled schedules
+        #[arg(long, conflicts_with = "disabled")]
+        enabled: bool,
+
+        /// Show only disabled schedules
+        #[arg(long, conflicts_with = "enabled")]
+        disabled: bool,
+
+        /// Filter by comma-separated tags
+        #[arg(long)]
+        tags: Option<String>,
+
+        /// Filter by workspace root path
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+
+        /// Maximum number of schedules to return
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+    },
+    /// Inspect a schedule by ID
+    Get {
+        /// Schedule ID
+        schedule_id: String,
+    },
+    /// Update an existing schedule
+    Update {
+        /// Schedule ID
+        schedule_id: String,
+
+        /// Updated schedule name
+        #[arg(long)]
+        name: Option<String>,
+
+        /// Updated 5-field cron expression
+        #[arg(long)]
+        cron: Option<String>,
+
+        /// Updated RFC3339 run-at timestamp for one-time schedules
+        #[arg(long = "run-at")]
+        run_at: Option<String>,
+
+        /// Updated prompt text
+        #[arg(long)]
+        prompt: Option<String>,
+
+        /// Updated IANA timezone
+        #[arg(long, conflicts_with = "clear_timezone")]
+        timezone: Option<String>,
+
+        /// Clear timezone to fall back to local system time
+        #[arg(long = "clear-timezone", conflicts_with = "timezone")]
+        clear_timezone: bool,
+
+        /// Updated execution mode
+        #[arg(long = "schedule-mode", alias = "exec-mode", value_enum)]
+        schedule_mode: Option<CliScheduleMode>,
+
+        /// Updated system prompt
+        #[arg(long = "system-prompt")]
+        system_prompt: Option<String>,
+
+        /// Updated timeout in seconds
+        #[arg(long)]
+        timeout: Option<u64>,
+
+        /// Updated max parallel executions
+        #[arg(long = "max-parallel")]
+        max_parallel: Option<u32>,
+
+        /// Updated comma-separated tags
+        #[arg(long)]
+        tags: Option<String>,
+
+        /// Enable the schedule
+        #[arg(long, conflicts_with = "disabled")]
+        enabled: bool,
+
+        /// Disable the schedule
+        #[arg(long, conflicts_with = "enabled")]
+        disabled: bool,
+    },
+    /// Pause a schedule
+    Pause {
+        /// Schedule ID
+        schedule_id: String,
+    },
+    /// Resume a paused schedule
+    Resume {
+        /// Schedule ID
+        schedule_id: String,
+    },
+    /// Delete a schedule and its run history
+    Delete {
+        /// Schedule ID
+        schedule_id: String,
+    },
+    /// Trigger a schedule immediately (enqueue, or execute right away with --execute)
+    #[command(visible_alias = "run-now")]
+    Trigger {
+        /// Schedule ID
+        schedule_id: String,
+
+        /// Execute the triggered run immediately in this process instead of only queueing it
+        #[arg(long)]
+        execute: bool,
+    },
+    /// Show execution history for a schedule
+    History {
+        /// Schedule ID
+        schedule_id: String,
+
+        /// Maximum number of runs to display
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+
+        /// Filter by status: queued, running, done, failed, or cancelled
+        #[arg(long)]
+        status: Option<String>,
+    },
+    /// Show currently active (running) executions
+    Active,
+    /// Show upcoming queued runs
+    Upcoming {
+        /// Maximum number of runs to display
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Run the background scheduler loop to execute due schedules and spec files
+    #[command(visible_aliases = ["start", "serve"])]
+    Daemon {
+        /// Polling interval in milliseconds (minimum 2000)
+        #[arg(long = "poll-interval-ms", default_value_t = 15_000)]
+        poll_interval_ms: u64,
+
+        /// Claim lease duration in seconds (minimum 5)
+        #[arg(long = "lease-seconds", default_value_t = 90)]
+        lease_seconds: u64,
+
+        /// Global maximum concurrent runs
+        #[arg(long = "max-concurrency", default_value_t = 10)]
+        max_concurrency: usize,
+
+        /// Run one reconcile + dispatch pass, wait for claimed runs to finish, and exit
+        #[arg(long)]
+        once: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
