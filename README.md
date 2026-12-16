@@ -33,7 +33,11 @@ Built on:
 
 ## Installation
 
-Install the [latest release](https://github.com/digitalmedika/loccle-cli/releases/latest) on Linux `x86_64` (glibc 2.35 or newer) or macOS (`arm64` / `x86_64`, macOS 13 or newer). Rust is not required.
+Install the [latest release](https://github.com/digitalmedika/loccle-cli/releases/latest). Rust is not required.
+
+### Linux and macOS
+
+Supported platforms: Linux `x86_64` (glibc 2.35 or newer) and macOS `arm64` / `x86_64` (macOS 13 or newer).
 
 ```bash
 curl -fsSL https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.sh | bash
@@ -41,6 +45,25 @@ loccle -v
 ```
 
 The installer verifies the SHA-256 checksum and installs to `~/.local/bin` without `sudo`. If `loccle` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration.
+
+### Windows x64 (PowerShell)
+
+Download the installer, review it, then run it in PowerShell:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1
+& "$env:LOCALAPPDATA\Loccle\bin\loccle.exe" --version
+```
+
+The installer verifies the SHA-256 checksum and installs to `%LOCALAPPDATA%\Loccle\bin` without administrator rights. It does not change `PATH`. To use `loccle` in the current PowerShell session:
+
+```powershell
+$env:Path = "$env:LOCALAPPDATA\Loccle\bin;$env:Path"
+loccle --version
+```
+
+To make this permanent, open **Edit environment variables for your account**, select **Path** under **User variables**, add `%LOCALAPPDATA%\Loccle\bin`, then open a new terminal. If `VCRUNTIME140.dll` is missing, install the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe).
 
 ## Build Prerequisites
 
@@ -53,7 +76,7 @@ The installer verifies the SHA-256 checksum and installs to `~/.local/bin` witho
 
 ## Build from Source
 
-Maintainers: see the [publishing guide](PUBLISH.md) for distributing prebuilt binaries with a `curl | bash` installer.
+Maintainers: see the [publishing guide](PUBLISH.md) for distributing prebuilt binaries and installers.
 
 1. **Fetch the OpenTUI native library (`v0.9.17`)** into `vendor/opentui-native/` (automatically picked up via `.cargo/config.toml` and statically linked):
 

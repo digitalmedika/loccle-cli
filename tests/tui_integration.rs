@@ -694,6 +694,8 @@ fn run_git(cwd: &std::path::Path, args: &[&str]) {
 fn headless_git_checkpoint_rewind_fork_bm25_and_compact() {
     let repo = tempfile::tempdir().unwrap();
     run_git(repo.path(), &["init", "-q"]);
+    // The fixture asserts exact LF bytes, independent of the host Git configuration.
+    run_git(repo.path(), &["config", "core.autocrlf", "false"]);
     fs::write(repo.path().join("notes.txt"), "v1\n").unwrap();
     run_git(repo.path(), &["add", "notes.txt"]);
     run_git(repo.path(), &["commit", "-q", "-m", "initial"]);

@@ -1,0 +1,41 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param([string]$InstallDir = $env:LOCCLE_INSTALL_DIR)
+
+$ErrorActionPreference = 'Stop'
+$arch = $env:PROCESSOR_ARCHITECTURE
+if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+if ($env:OS -ne 'Windows_NT' -or $arch -ne 'AMD64') { throw 'This installer requires Windows x64.' }
+if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Loccle\bin' }
+$InstallDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)
+
+$base = 'https://github.com/digitalmedika/loccle-cli/releases/download/@TAG@'
+$asset = 'loccle-windows-x86_64.exe'
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('loccle-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $temp
+try {
+    $binary = Join-Path $temp $asset
+    $checksum = Join-Path $temp "$asset.sha256"
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile $binary
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset.sha256" -OutFile $checksum
+    $line = (Get-Content -LiteralPath $checksum -Raw).Trim()
+    if ($line -notmatch ('^([0-9a-fA-F]{64})[ \t]+' + [regex]::Escape($asset) + '$')) {
+        throw 'Invalid SHA-256 checksum file.'
+    }
+    if ((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -ne $Matches[1]) {
+        throw 'Loccle download SHA-256 mismatch. No files were installed.'
+    }
+
+    $null = [IO.Directory]::CreateDirectory($InstallDir)
+    $installed = Join-Path $InstallDir 'loccle.exe'
+    Copy-Item -LiteralPath $binary -Destination $installed -Force
+    Write-Host "Installed: $installed"
+    if (($env:PATH -split ';').TrimEnd('\') -notcontains $InstallDir.TrimEnd('\')) {
+        $quotedDir = $InstallDir.Replace("'", "''")
+        Write-Host 'To use loccle in this PowerShell session, run:'
+        Write-Host ('$env:PATH = ''{0};'' + $env:PATH' -f $quotedDir)
+        Write-Host 'For future sessions, add the install directory to your user PATH.'
+    }
+} finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force
+}

@@ -14,6 +14,20 @@ Useful flags:
 - `./scripts/publish.sh --attach` — attach this platform's assets to an existing GitHub Release for the current version tag (verifies that the remote tag points to `HEAD` and refuses to overwrite existing platform assets).
 - `./scripts/publish.sh --target <host|arm64|x86_64|all>` — macOS only; selects the macOS target architecture(s) to build (default: `host`). Use `--target all` to build both `loccle-darwin-arm64` and `loccle-darwin-x86_64` from one Mac.
 
+### Windows (`x86_64`)
+
+Run from PowerShell on Windows x64:
+
+```powershell
+.\scripts\publish.ps1 -BuildOnly  # Test, build, and stage assets without writing to GitHub
+.\scripts\publish.ps1 -Attach     # Add Windows assets to an existing release for this commit
+.\scripts\publish.ps1             # Create a new public release and mark it as latest
+```
+
+- Requires PowerShell 5.1+, the Rust `x86_64-pc-windows-msvc` toolchain, Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK, Git, `curl.exe`, and `tar.exe`. Publishing also requires `gh` and the common requirements below.
+- Builds from the committed `HEAD` of the CLI and the sibling SDK, even in `-BuildOnly` mode. The build stages `loccle-windows-x86_64.exe`, its SHA-256 checksum, the version-pinned `install.ps1`, and the license notices and corresponding sources under `target/publish-v*/dist/`. OpenTUI is statically linked; no OpenTUI DLL is shipped. When upgrading OpenTUI, update the source pins and checksums in both publish scripts.
+- `-Attach` requires the remote tag to point to the same commit and refuses to overwrite existing Windows assets. The script verifies uploaded asset digests and smoke-tests the public installer in a temporary installation directory once the release is live.
+
 ## Before you run it
 
 ### Linux (`x86_64`)
@@ -37,7 +51,7 @@ Useful flags:
 
 ## Multi-platform release workflow
 
-To ship both Linux and macOS binaries under the same tag `vX.Y.Z`:
+To ship Linux, macOS, and Windows binaries under the same tag `vX.Y.Z`:
 
 1. On the first machine (for example, Linux `x86_64`), check out the release commit and run:
    ```bash
@@ -48,9 +62,14 @@ To ship both Linux and macOS binaries under the same tag `vX.Y.Z`:
    ./scripts/publish.sh --attach --target all
    ```
 
-The order is interchangeable (macOS first, then Linux with `--attach`).
+3. On Windows, check out the same release commit and SDK commit, then run:
+   ```powershell
+   .\scripts\publish.ps1 -Attach
+   ```
 
-## What the script does
+The order is interchangeable. If Windows publishes first, the first Linux or macOS `--attach` also adds `install.sh` to the release.
+
+## What the Linux/macOS script does
 
 The script builds from Git archives of the CLI and SDK, so local files such as `.env` are not included. It verifies the pinned OpenTUI archive(s), runs `cargo test --locked`, builds the release binary, and verifies its runtime requirements (`glibc` via `readelf` and `ldd` on Linux; architecture via `lipo`, minimum macOS version and system-only dynamic libraries via `otool`, and signature via `codesign` on macOS). It stages the binary, SHA-256 checksum, version-pinned installer, and OpenTUI/FFmpeg notices and corresponding sources in `target/publish-v*/`. When upgrading OpenTUI, update the source pins and checksums in `scripts/publish.sh`.
 
@@ -64,3 +83,15 @@ loccle --version
 ```
 
 The installer supports Linux `x86_64`, macOS `arm64` (Apple Silicon), and macOS `x86_64` (Intel). It verifies the binary SHA-256 checksum (`sha256sum` or `shasum -a 256`) and installs to `~/.local/bin` by default. If the destination is missing from `PATH`, it prints instructions without editing shell configuration. It does not use `sudo`. Reinstalling replaces the installed binary. The checksum detects corruption, not an attacker who can replace both the binary and its checksum.
+
+### Windows x64 (PowerShell)
+
+Once the latest release includes `install.ps1`, download it before running it so you can review it:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://github.com/digitalmedika/loccle-cli/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1
+& "$env:LOCALAPPDATA\Loccle\bin\loccle.exe" --version
+```
+
+The installer checks the binary's SHA-256 before copying it to `%LOCALAPPDATA%\Loccle\bin`. It does not require administrator rights or change `PATH`; it prints instructions if needed. Use `-InstallDir <path>` or `LOCCLE_INSTALL_DIR` to choose another directory. If `VCRUNTIME140.dll` is missing, install the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe).
